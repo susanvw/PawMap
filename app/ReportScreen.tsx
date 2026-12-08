@@ -16,7 +16,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { API_URL } from './config';
+import { ApiError, apiFetch, UPLOAD_TIMEOUT_MS } from './api';
+import { describeError } from './errors';
 import { colors } from './theme';
 
 type Species = 'Dog' | 'Cat' | 'Other';
@@ -33,6 +34,7 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
   const [location, setLocation] = useState<Coordinates | null>(null);
   const [locationState, setLocationState] = useState<LocationState>('loading');
   const [submitting, setSubmitting] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
@@ -79,9 +81,10 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
   }
 
   async function submit() {
-    if (!photoUri || !species || !location) return;
+    if (!photoUri || !species || !location || submitting) return;
 
     setSubmitting(true);
+    setSlow(false);
     try {
       const formData = new FormData();
       formData.append('species', species);
@@ -96,24 +99,31 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
         type: 'image/jpeg',
       } as unknown as Blob);
 
-      const response = await fetch(`${API_URL}/found-pets`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (response.status >= 400 && response.status < 500) {
-        Alert.alert('Could not submit report', 'Something in the report was rejected. Please check the photo and details and try again.');
-        return;
-      }
-      if (!response.ok) {
-        throw new Error(await response.text());
-      }
+      // Never retried automatically, so a slow server can't create duplicates (spec 0005).
+      await apiFetch(
+        '/found-pets',
+        { method: 'POST', body: formData },
+        { timeoutMs: UPLOAD_TIMEOUT_MS, onSlow: () => setSlow(true) },
+      );
 
       setSubmitted(true);
-    } catch {
-      Alert.alert('Could not submit report', 'We couldn’t reach the server. Check your connection and try again.');
+    } catch (error) {
+      // The form keeps everything, so "Try again" resends the same report.
+      const { title, body } = describeError(error);
+      const rejected = error instanceof ApiError && error.kind === 'rejected';
+      Alert.alert(
+        title,
+        body,
+        rejected
+          ? [{ text: 'OK' }]
+          : [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Try again', onPress: submit },
+            ],
+      );
     } finally {
       setSubmitting(false);
+      setSlow(false);
     }
   }
 
@@ -291,6 +301,12 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
             <Text style={styles.submitButtonText}>Submit</Text>
           )}
         </Pressable>
+
+        {submitting && slow && (
+          <Text style={styles.hint} accessibilityLiveRegion="polite">
+            Connecting to PawMap… this can take up to a minute.
+          </Text>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

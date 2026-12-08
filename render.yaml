@@ -18,3 +18,7 @@ services:
       # From the Cloudinary dashboard: cloudinary://<api_key>:<api_secret>@<cloud_name>
       - key: CLOUDINARY_URL
         sync: false
+      # Key for the /admin moderation endpoints (spec 0007). Render generates it;
+      # copy it from the service's Environment page when you need it.
+      - key: ADMIN_API_KEY
+        generateValue: true

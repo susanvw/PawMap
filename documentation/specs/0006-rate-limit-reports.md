@@ -1,8 +1,8 @@
 # 0006: Rate limit report uploads
 
-- **Status:** Draft
+- **Status:** Implemented (verify the client IP on Render after the first deploy)
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -43,6 +43,19 @@ Handle 429 in the report error messages (builds on spec 0005 if that's done firs
 
 ## Open questions
 
+Decided on approval, 2026-12-08: keep 5 per 10 minutes and 20 per day; they're configurable if rescue volunteers hit them.
+
+Original questions:
+
 - Are 5 per 10 minutes and 20 per day the right numbers? A rescue volunteer might report many pets in one day.
 
 ## Implementation notes
+
+Implemented 2026-12-08.
+
+- `api/RateLimiting.cs`: ASP.NET Core rate limiter with a chained global limiter, fixed windows partitioned by client IP: reports 5 / 10 min and 20 / day, flags 10 / hour, reads 120 / min. `/health` and `/admin` are not limited. 429 responses are problem details with `Retry-After`, and are logged with IP and path.
+- Limits are set in config (`RateLimits:ReportsPer10Minutes`, `RateLimits:ReportsPerDay`, `RateLimits:ReadsPerMinute`, `RateLimits:FlagsPerHour`, or `RateLimits__...` environment variables).
+- Forwarded headers: `X-Forwarded-For` is trusted for the last hop only (`ForwardedHeaders:ForwardLimit`, default 1). Render's own feedback board suggests it appends to `X-Forwarded-For`, so **after the first deploy, check the logged IP on a 429 is your phone's public IP**, not a Render address. If it isn't, change `ForwardedHeaders__ForwardLimit`.
+- `POST /found-pets` request size is capped at 11 MB (`RequestSizeLimit` and multipart limit).
+- App: a 429 shows "You've sent several reports in a short time…" and keeps the form (`app/errors.ts`).
+- Tests: `api.Tests/RateLimitTests.cs`.

@@ -1,10 +1,15 @@
 using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 
+public record StoredPhoto(string Url, string? PublicId);
+
 public interface IPhotoStorage
 {
     /// <summary>Stores the photo and returns the URL it can be loaded from.</summary>
-    Task<string> SaveAsync(IFormFile photo, string extension);
+    Task<StoredPhoto> SaveAsync(IFormFile photo, string extension);
+
+    /// <summary>Deletes a stored photo. Missing photos are ignored.</summary>
+    Task DeleteAsync(string url, string? publicId);
 }
 
 /// <summary>
@@ -16,7 +21,7 @@ public class LocalPhotoStorage : IPhotoStorage
     private static readonly string PhotosDirectory =
         Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "photos");
 
-    public async Task<string> SaveAsync(IFormFile photo, string extension)
+    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension)
     {
         Directory.CreateDirectory(PhotosDirectory);
 
@@ -26,7 +31,19 @@ public class LocalPhotoStorage : IPhotoStorage
         await using var stream = File.Create(filePath);
         await photo.CopyToAsync(stream);
 
-        return $"/photos/{fileName}";
+        return new StoredPhoto($"/photos/{fileName}", null);
+    }
+
+    public Task DeleteAsync(string url, string? publicId)
+    {
+        const string prefix = "/photos/";
+        if (url.StartsWith(prefix))
+        {
+            // Path.GetFileName drops any directory parts, so this can't leave the photos folder.
+            var filePath = Path.Combine(PhotosDirectory, Path.GetFileName(url[prefix.Length..]));
+            if (File.Exists(filePath)) File.Delete(filePath);
+        }
+        return Task.CompletedTask;
     }
 }
 
@@ -36,15 +53,16 @@ public class LocalPhotoStorage : IPhotoStorage
 /// </summary>
 public class CloudinaryPhotoStorage(string cloudinaryUrl) : IPhotoStorage
 {
+    private const string Folder = "pawmap/found-pets";
     private readonly Cloudinary _cloudinary = new(cloudinaryUrl) { Api = { Secure = true } };
 
-    public async Task<string> SaveAsync(IFormFile photo, string extension)
+    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension)
     {
         await using var stream = photo.OpenReadStream();
         var result = await _cloudinary.UploadAsync(new ImageUploadParams
         {
             File = new FileDescription($"{Guid.NewGuid()}{extension}", stream),
-            Folder = "pawmap/found-pets",
+            Folder = Folder,
         });
 
         if (result.Error is not null)
@@ -52,6 +70,29 @@ public class CloudinaryPhotoStorage(string cloudinaryUrl) : IPhotoStorage
             throw new InvalidOperationException($"Cloudinary upload failed: {result.Error.Message}");
         }
 
-        return result.SecureUrl.ToString();
+        return new StoredPhoto(result.SecureUrl.ToString(), result.PublicId);
+    }
+
+    public async Task DeleteAsync(string url, string? publicId)
+    {
+        // Reports from before spec 0007 have no stored public id; derive it from the URL.
+        publicId ??= PublicIdFromUrl(url);
+        if (publicId is null) return;
+
+        var result = await _cloudinary.DestroyAsync(new DeletionParams(publicId));
+        if (result.Error is not null)
+        {
+            throw new InvalidOperationException($"Cloudinary delete failed: {result.Error.Message}");
+        }
+    }
+
+    // https://res.cloudinary.com/<cloud>/image/upload/v123/pawmap/found-pets/<guid>.jpg -> pawmap/found-pets/<guid>
+    private static string? PublicIdFromUrl(string url)
+    {
+        var index = url.IndexOf(Folder + "/", StringComparison.Ordinal);
+        if (index < 0) return null;
+        var path = url[index..];
+        var dot = path.LastIndexOf('.');
+        return dot > 0 ? path[..dot] : path;
     }
 }

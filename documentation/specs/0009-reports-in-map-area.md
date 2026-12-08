@@ -1,8 +1,8 @@
 # 0009: Load reports for the visible map area
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -43,7 +43,18 @@
 
 ## Open questions
 
+Decided on approval, 2026-12-08: 30 days is the default window, and the response stays a plain array plus an `X-Truncated` header.
+
+Original questions:
+
 - Is 30 days the right default window?
 - Should the response shape change to an object (`{ items, truncated }`), which would need an app update, or keep returning a plain array plus a header?
 
 ## Implementation notes
+
+Implemented 2026-12-08.
+
+- `GET /found-pets?minLat=&minLng=&maxLat=&maxLng=&since=`: all four box values or none (400 otherwise, also for out-of-range or inverted boxes); default window 30 days (`FoundPetsList:DefaultDays`); max 200 results newest first (`FoundPetsList:MaxResults`); `X-Truncated: true|false` header. The response is still a plain array, so older app builds keep working.
+- Indexes on `(Latitude, Longitude)` and `CreatedAt`.
+- App (`app/MapScreen.tsx`, `app/mapHtml.ts`): the map page is built once; it posts its bounds on every move, and the app reloads for those bounds after 500 ms. It centres on the user (if location permission was already given), otherwise on the newest report. A **My location** button asks for permission if needed. Banners for loading, slow, empty area and truncated results.
+- Tests: `api.Tests/FoundPetTests.cs`.

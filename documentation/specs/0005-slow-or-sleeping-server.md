@@ -1,8 +1,8 @@
 # 0005: Handle a slow or sleeping server
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -44,7 +44,20 @@ No changes.
 
 ## Open questions
 
+Decided on approval, 2026-12-08: staying on the free Render tier for now (this spec covers the delay), and a 400 does show the API's field messages to the user.
+
+Original questions:
+
 - Should we pay for an always-on Render instance at launch instead of (or as well as) this? This spec is still worth doing for weak signal.
 - Should a 400 response show the API's field messages (e.g. "Photo must be 10 MB or smaller") to the user?
 
 ## Implementation notes
+
+Implemented 2026-12-08.
+
+- `app/api.ts`: `apiFetch` (timeout via `AbortController`, `onSlow` after 5 s, `ApiError` with kind `rejected` / `rateLimited` / `server` / `network`), `apiFetchWithRetry` (one retry on network errors, used by the map), and `wakeServer()`.
+- `app/errors.ts`: user-facing messages for each kind; a 400 shows the API's field messages.
+- `app/ReportScreen.tsx`: uploads through `apiFetch` with a 90 s timeout and no retry; slow message under the button; the error alert offers **Try again** (not for rejected reports) and the form keeps its contents.
+- `app/MapScreen.tsx`: loads with a 60 s timeout and one retry; slow message in the loading banner.
+- `app/App.tsx`: calls `wakeServer()` on start.
+- Not tested on a device yet; checked with `tsc`.

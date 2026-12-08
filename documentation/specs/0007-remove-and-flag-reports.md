@@ -1,8 +1,8 @@
 # 0007: Remove and flag reports
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -52,7 +52,20 @@ For now the operator uses the admin endpoints with `curl` (documented in the REA
 
 ## Open questions
 
+Decided on approval, 2026-12-08: 3 flags auto-hide a report, and nobody is notified of new flags for now (check `GET /admin/found-pets?flagged=true`).
+
+Original questions:
+
 - Is 3 flags the right threshold to auto-hide?
 - Who should get notified of new flags, and how (email, nothing for now)?
 
 ## Implementation notes
+
+Implemented 2026-12-08.
+
+- Data: `ReportFlags` table (unique per report and device), and `FoundPets.Hidden`, `ReviewedAt` and `PhotoPublicId` (migration `AddModerationAndListIndexes`).
+- `POST /found-pets/{id}/flags` with JSON `{ "reason": "Spam|Inappropriate|WrongLocation|Other", "deviceId": "..." }` returns 204; repeats from the same device are ignored. 3 flags since the last admin review hide the report (`Moderation:AutoHideFlagCount`).
+- `api/AdminEndpoints.cs`: `GET /admin/found-pets[?flagged=true]`, `PATCH /admin/found-pets/{id}` with `{ "hidden": true|false }` (also sets `ReviewedAt`, which restarts the flag count), `DELETE /admin/found-pets/{id}` (deletes the Cloudinary photo too; older reports' photo ids are derived from the URL). Header `X-Admin-Key` must match `ADMIN_API_KEY`; with no key set the endpoints return 404. `render.yaml` generates a key.
+- Public responses now use `FoundPetResponse`, so internal fields aren't exposed.
+- App: **Report a problem** in the details sheet with the four reasons; the device id lives in `expo-secure-store` (`app/deviceId.ts`).
+- Tests: `api.Tests/ModerationTests.cs`.

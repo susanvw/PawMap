@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import ReportScreen from './ReportScreen';
 import MapScreen from './MapScreen';
 import { colors } from './theme';
+import { wakeServer } from './api';
 
 type Screen = 'report' | 'map';
 
@@ -16,6 +17,11 @@ const TABS: { key: Screen; label: string }[] = [
 function Shell() {
   const [screen, setScreen] = useState<Screen>('report');
   const insets = useSafeAreaInsets();
+
+  // Start waking the API (it may be asleep on Render) while the finder takes the photo (spec 0005).
+  useEffect(() => {
+    wakeServer();
+  }, []);
 
   // Both screens stay mounted so the report form survives a trip to the map.
   return (

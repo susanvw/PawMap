@@ -1,8 +1,8 @@
 # 0008: Production map tiles
 
-- **Status:** Draft
+- **Status:** Implemented except the provider choice (criteria 1 and 6 wait on it)
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -36,6 +36,17 @@ The map loads tiles straight from `tile.openstreetmap.org` and Leaflet from the 
 
 ## Open questions
 
+Decided on approval, 2026-12-08: the provider is still to be chosen; everything else is built so that choosing one is a config change.
+
+Original questions:
+
 - Which provider? Candidates with free tiers include MapTiler, Stadia Maps and Mapbox. Choice depends on free-tier limits, pricing after that, and map style. Claude will check current terms and prices before this is approved.
 
 ## Implementation notes
+
+Implemented 2026-12-08, apart from picking the provider.
+
+- Leaflet 1.9.4 is bundled: `app/scripts/vendor-leaflet.js` (`npm run vendor:leaflet`) writes `app/vendor/leaflet.ts`, and `app/mapHtml.ts` inlines it. No CDN is used.
+- Tile URL and attribution come from `EXPO_PUBLIC_MAP_TILE_URL` and `EXPO_PUBLIC_MAP_ATTRIBUTION` (`app/config.ts`), falling back to OpenStreetMap's tile server for local development only.
+- Markers are drawn as circle markers, so they don't need Leaflet's image files, and they still show when tiles fail (checked in a headless browser with tiles blocked).
+- **Still to do:** choose a provider, create a key restricted to the app, and set the two variables for the preview and production profiles in `app/eas.json`. Then estimate monthly usage here.

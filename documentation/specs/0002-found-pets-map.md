@@ -1,6 +1,6 @@
 # 0002: Found pets map
 
-- **Status:** Implemented
+- **Status:** Implemented; criteria 1, 2 and 4 are superseded by [0009](0009-reports-in-map-area.md), and the tiles by [0008](0008-production-map-tiles.md)
 - **Author / date:** Written after the fact, 2026-12-08, from the Milestone 1 code
 - **Approved by / date:** Susan (Milestone 1)
 - **Milestone:** 1

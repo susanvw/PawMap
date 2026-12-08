@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { API_URL, photoUri } from './config';
+import * as Location from 'expo-location';
+import { apiFetch, apiFetchWithRetry, LOAD_TIMEOUT_MS } from './api';
+import { photoUri } from './config';
+import { getDeviceId } from './deviceId';
+import { describeError } from './errors';
 import { colors } from './theme';
+import { buildMapHtml } from './mapHtml';
 
 type FoundPet = {
   id: number;
@@ -16,6 +21,22 @@ type FoundPet = {
   createdAt: string;
 };
 
+type Bounds = { minLat: number; minLng: number; maxLat: number; maxLng: number };
+
+type MapMessage =
+  | { type: 'bounds'; bounds: Bounds }
+  | { type: 'select'; id: number };
+
+const USER_ZOOM = 13;
+const BOUNDS_DEBOUNCE_MS = 500;
+
+const FLAG_REASONS: { key: string; label: string }[] = [
+  { key: 'Spam', label: 'Spam or fake' },
+  { key: 'Inappropriate', label: 'Inappropriate photo' },
+  { key: 'WrongLocation', label: 'Wrong location' },
+  { key: 'Other', label: 'Other' },
+];
+
 function timeAgo(iso: string) {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   if (minutes < 1) return 'Just now';
@@ -26,121 +47,197 @@ function timeAgo(iso: string) {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
-function buildMapHtml(pets: FoundPet[]) {
-  const markers = pets.map((p) => ({ id: p.id, lat: p.latitude, lng: p.longitude }));
-  const center = pets.length > 0 ? [pets[0].latitude, pets[0].longitude] : [0, 0];
-  const zoom = pets.length > 0 ? 13 : 2;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-  return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <style>
-    html, body, #map { height: 100%; margin: 0; padding: 0; }
-  </style>
-</head>
-<body>
-  <div id="map"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    var map = L.map('map').setView([${center[0]}, ${center[1]}], ${zoom});
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-    var markers = ${JSON.stringify(markers)};
-    markers.forEach(function (m) {
-      var marker = L.marker([m.lat, m.lng]).addTo(map);
-      marker.on('click', function () {
-        window.ReactNativeWebView.postMessage(String(m.id));
-      });
-    });
-  </script>
-</body>
-</html>
-`;
+function boundsQuery(b: Bounds) {
+  // Leaflet can report longitudes past ±180 when the world wraps; the API only accepts -180..180.
+  const params = {
+    minLat: clamp(b.minLat, -90, 90),
+    minLng: clamp(b.minLng, -180, 180),
+    maxLat: clamp(b.maxLat, -90, 90),
+    maxLng: clamp(b.maxLng, -180, 180),
+  };
+  return Object.entries(params)
+    .map(([k, v]) => `${k}=${v.toFixed(5)}`)
+    .join('&');
 }
 
 export default function MapScreen({ active }: { active: boolean }) {
   const insets = useSafeAreaInsets();
+  const webView = useRef<WebView>(null);
+  const html = useMemo(buildMapHtml, []);
+
   const [pets, setPets] = useState<FoundPet[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [truncated, setTruncated] = useState(false);
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
   const [selectedPet, setSelectedPet] = useState<FoundPet | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
-  const loadPets = useCallback(async () => {
-    setError(false);
-    try {
-      const response = await fetch(`${API_URL}/found-pets`);
-      if (!response.ok) throw new Error(String(response.status));
-      setPets(await response.json());
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
+  const bounds = useRef<Bounds | null>(null);
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const request = useRef(0);
+  const centred = useRef(false);
+
+  const recenter = useCallback((lat: number, lng: number) => {
+    webView.current?.injectJavaScript(`window.recenter(${lat}, ${lng}, ${USER_ZOOM}); true;`);
   }, []);
+
+  const loadPets = useCallback(async () => {
+    if (!bounds.current) return;
+    const id = ++request.current;
+    setError(false);
+    setLoading(true);
+    setSlow(false);
+    try {
+      const response = await apiFetchWithRetry(
+        `/found-pets?${boundsQuery(bounds.current)}`,
+        {},
+        { timeoutMs: LOAD_TIMEOUT_MS, onSlow: () => id === request.current && setSlow(true) },
+      );
+      const results: FoundPet[] = await response.json();
+      if (id !== request.current) return; // A newer request (the map moved) wins.
+      setPets(results);
+      setTruncated(response.headers.get('X-Truncated') === 'true');
+      setLoadedOnce(true);
+      webView.current?.injectJavaScript(
+        `window.setMarkers(${JSON.stringify(results.map((p) => ({ id: p.id, lat: p.latitude, lng: p.longitude })))}); true;`,
+      );
+      // With no location to centre on, open on the newest report (spec 0009, criterion 1).
+      if (!centred.current && results.length > 0) {
+        centred.current = true;
+        recenter(results[0].latitude, results[0].longitude);
+      }
+    } catch {
+      if (id === request.current) setError(true);
+    } finally {
+      if (id === request.current) {
+        setLoading(false);
+        setSlow(false);
+      }
+    }
+  }, [recenter]);
+
+  // Centre on the user if location permission was already given (the Report tab asks for it).
+  const centreOnUser = useCallback(
+    async (askIfNeeded: boolean) => {
+      try {
+        let { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== 'granted' && askIfNeeded) {
+          status = (await Location.requestForegroundPermissionsAsync()).status;
+        }
+        if (status !== 'granted') return false;
+        const position =
+          (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync());
+        centred.current = true;
+        recenter(position.coords.latitude, position.coords.longitude);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [recenter],
+  );
+
+  function onMessage(event: WebViewMessageEvent) {
+    let message: MapMessage;
+    try {
+      message = JSON.parse(event.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (message.type === 'select') {
+      setSelectedPet(pets.find((p) => p.id === message.id) ?? null);
+    } else if (message.type === 'bounds') {
+      bounds.current = message.bounds;
+      clearTimeout(debounce.current);
+      debounce.current = setTimeout(loadPets, BOUNDS_DEBOUNCE_MS);
+    }
+  }
+
+  function onMapLoaded() {
+    if (!centred.current) centreOnUser(false);
+  }
 
   // Refresh whenever the tab is shown so new reports appear.
   useEffect(() => {
-    if (active) loadPets();
-  }, [active, loadPets]);
+    if (active && loadedOnce) loadPets();
+    // Only when the tab becomes active, not on every load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  useEffect(() => () => clearTimeout(debounce.current), []);
 
   useEffect(() => {
     setPhotoFailed(false);
   }, [selectedPet]);
 
-  if (loading) {
-    return (
-      <View style={styles.centered} accessibilityLabel="Loading map">
-        <ActivityIndicator />
-      </View>
-    );
-  }
-
-  if (error && pets.length === 0) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.stateTitle}>Couldn’t load the map</Text>
-        <Text style={styles.stateBody}>Check your connection and try again.</Text>
-        <Pressable
-          style={styles.retryButton}
-          onPress={() => {
-            setLoading(true);
-            loadPets();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading the map"
-        >
-          <Text style={styles.retryButtonText}>Retry</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const firstLoadFailed = error && !loadedOnce;
 
   return (
     <View style={styles.container}>
       <WebView
-        source={{ html: buildMapHtml(pets) }}
-        onMessage={(event) => {
-          const petId = Number(event.nativeEvent.data);
-          setSelectedPet(pets.find((p) => p.id === petId) ?? null);
-        }}
+        ref={webView}
+        source={{ html }}
+        originWhitelist={['*']}
+        onMessage={onMessage}
+        onLoadEnd={onMapLoaded}
+        accessibilityLabel="Map of found pets"
       />
 
-      {error && (
-        <View style={[styles.banner, { top: insets.top + 8 }]} accessibilityLiveRegion="polite">
-          <Text style={styles.bannerText}>Couldn’t refresh — showing the last loaded reports.</Text>
+      {firstLoadFailed && (
+        <View style={[StyleSheet.absoluteFill, styles.centered]}>
+          <Text style={styles.stateTitle}>Couldn’t load the map</Text>
+          <Text style={styles.stateBody}>Check your connection and try again.</Text>
+          <Pressable
+            style={styles.retryButton}
+            onPress={loadPets}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading the map"
+          >
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </Pressable>
         </View>
       )}
 
-      {!error && pets.length === 0 && (
-        <View style={[styles.banner, { top: insets.top + 8 }]}>
-          <Text style={styles.bannerText}>No pets reported yet.</Text>
+      {!firstLoadFailed && (
+        <View style={[styles.bannerArea, { top: insets.top + 8 }]} pointerEvents="none">
+          {loading && (
+            <View style={styles.banner} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={colors.onPrimary} />
+              <Text style={styles.bannerText}>
+                {slow ? 'Connecting to PawMap… this can take up to a minute.' : 'Loading reports…'}
+              </Text>
+            </View>
+          )}
+          {!loading && error && (
+            <View style={styles.banner} accessibilityLiveRegion="polite">
+              <Text style={styles.bannerText}>Couldn’t refresh — showing the last loaded reports.</Text>
+            </View>
+          )}
+          {!loading && !error && loadedOnce && pets.length === 0 && (
+            <View style={styles.banner}>
+              <Text style={styles.bannerText}>No pets reported here in the last 30 days.</Text>
+            </View>
+          )}
+          {!loading && !error && truncated && (
+            <View style={styles.banner}>
+              <Text style={styles.bannerText}>Showing the newest {pets.length} reports. Zoom in to see more.</Text>
+            </View>
+          )}
         </View>
       )}
+
+      <Pressable
+        style={[styles.locateButton, { bottom: 16 }]}
+        onPress={() => centreOnUser(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Show my location"
+      >
+        <Text style={styles.locateButtonText}>◎ My location</Text>
+      </Pressable>
 
       <Modal
         visible={selectedPet !== null}
@@ -180,6 +277,7 @@ export default function MapScreen({ active }: { active: boolean }) {
               Reported {timeAgo(selectedPet.createdAt)} ·{' '}
               {new Date(selectedPet.createdAt).toLocaleString()}
             </Text>
+            <ReportProblem petId={selectedPet.id} />
             <Pressable
               style={[styles.closeButton, { marginBottom: insets.bottom }]}
               onPress={() => setSelectedPet(null)}
@@ -195,7 +293,134 @@ export default function MapScreen({ active }: { active: boolean }) {
   );
 }
 
+/** "Report a problem" on a found pet (spec 0007). */
+function ReportProblem({ petId }: { petId: number }) {
+  const [state, setState] = useState<'idle' | 'choosing' | 'sending' | 'sent'>('idle');
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  useEffect(() => {
+    setState('idle');
+    setErrorText(null);
+  }, [petId]);
+
+  async function send(reason: string) {
+    setState('sending');
+    setErrorText(null);
+    try {
+      await apiFetch(
+        `/found-pets/${petId}/flags`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason, deviceId: await getDeviceId() }),
+        },
+        { timeoutMs: LOAD_TIMEOUT_MS },
+      );
+      setState('sent');
+    } catch (error) {
+      setErrorText(describeError(error).body);
+      setState('choosing');
+    }
+  }
+
+  if (state === 'sent') {
+    return (
+      <Text style={styles.detailsTimestamp} accessibilityLiveRegion="polite">
+        Thanks for letting us know. We’ll review this report.
+      </Text>
+    );
+  }
+
+  if (state === 'idle') {
+    return (
+      <Pressable onPress={() => setState('choosing')} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.link}>Report a problem</Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={styles.flagBox} accessibilityRole="radiogroup">
+      <Text style={styles.flagTitle}>What’s wrong with this report?</Text>
+      {FLAG_REASONS.map((r) => (
+        <Pressable
+          key={r.key}
+          style={styles.flagOption}
+          onPress={() => send(r.key)}
+          disabled={state === 'sending'}
+          accessibilityRole="button"
+          accessibilityLabel={r.label}
+        >
+          <Text style={styles.flagOptionText}>{r.label}</Text>
+        </Pressable>
+      ))}
+      {state === 'sending' && <ActivityIndicator />}
+      {errorText && <Text style={styles.flagError}>{errorText}</Text>}
+      <Pressable onPress={() => setState('idle')} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.link}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  bannerArea: {
+    position: 'absolute',
+    alignSelf: 'center',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+  },
+  locateButton: {
+    position: 'absolute',
+    right: 16,
+    backgroundColor: colors.background,
+    borderRadius: 22,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  locateButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  link: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  flagBox: {
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  flagTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  flagOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  flagOptionText: {
+    fontSize: 15,
+    color: colors.text,
+  },
+  flagError: {
+    fontSize: 14,
+    color: colors.error,
+  },
   container: {
     flex: 1,
   },
@@ -230,8 +455,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   banner: {
-    position: 'absolute',
-    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: 'rgba(0,0,0,0.75)',
     borderRadius: 10,
     paddingVertical: 8,
