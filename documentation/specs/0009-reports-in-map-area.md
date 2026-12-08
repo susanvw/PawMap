@@ -1,0 +1,49 @@
+# 0009: Load reports for the visible map area
+
+- **Status:** Draft
+- **Author / date:** Claude, 2026-12-08
+- **Approved by / date:**
+- **Milestone:** Launch readiness
+
+## Problem
+
+`GET /found-pets` returns every report ever made, and the map always centres on the newest report. Once there are many reports, the map gets slow and uses lots of data, and users see pets far from them first.
+
+## User stories
+
+- As an owner looking for my pet, I want the map to open where I am and show recent found pets nearby.
+
+## Acceptance criteria
+
+1. The map opens centred on the user's location at zoom 13 if location permission is granted, otherwise on the newest report, otherwise on the whole world.
+2. The app requests reports for the visible map area: `GET /found-pets?minLat=&minLng=&maxLat=&maxLng=`. Panning or zooming reloads after the map stops moving (debounced, about 500 ms).
+3. The API returns at most 200 reports per request, newest first, and says whether more were left out (e.g. `truncated: true` in the response, or a header).
+4. By default only reports from the last **30 days** are returned. `since=` can override this.
+5. Requests without a bounding box still work (backwards compatible) but are capped the same way.
+6. Invalid boxes (lat outside -90..90, min greater than max) get a 400 validation problem.
+7. A database index on `(Latitude, Longitude)` and `CreatedAt` keeps the query fast.
+8. A **My location** button recentres the map on the user.
+
+## Design
+
+### API
+
+- Query parameters on `GET /found-pets` as above. Plain latitude/longitude range filtering is enough for now; PostGIS can come with "pets near me" search later.
+- New migration for the indexes.
+
+### App
+
+- `MapScreen.tsx` posts the map bounds from the WebView to React Native on `moveend` and fetches for those bounds.
+
+## Out of scope
+
+- Marker clustering (worth adding if the 200 cap is hit often).
+- Filters by species or date in the UI (Milestone 2).
+- Hiding reunited reports (Milestone 2).
+
+## Open questions
+
+- Is 30 days the right default window?
+- Should the response shape change to an object (`{ items, truncated }`), which would need an app update, or keep returning a plain array plus a header?
+
+## Implementation notes

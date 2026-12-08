@@ -25,5 +25,12 @@ All of this happens on `main`, like the rest of the work: commit the spec, then 
 | --- | --- | --- |
 | 0001 | [Report a found pet](0001-report-found-pet.md) | Implemented (Milestone 1) |
 | 0002 | [Found pets map](0002-found-pets-map.md) | Implemented (Milestone 1) |
+| 0003 | [App shell, navigation and accessibility](0003-app-shell.md) | Implemented (Milestone 1) |
+| 0004 | [API platform, configuration and deployment](0004-api-platform-and-deployment.md) | Implemented in code, not yet deployed |
+| 0005 | [Handle a slow or sleeping server](0005-slow-or-sleeping-server.md) | Draft |
+| 0006 | [Rate limit report uploads](0006-rate-limit-reports.md) | Draft |
+| 0007 | [Remove and flag reports](0007-remove-and-flag-reports.md) | Draft |
+| 0008 | [Production map tiles](0008-production-map-tiles.md) | Draft |
+| 0009 | [Load reports for the visible map area](0009-reports-in-map-area.md) | Draft |
 
 The [latest audit](../audit-2026-12-08.md) lists the work that still needs specs, in priority order.

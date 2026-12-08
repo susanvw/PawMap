@@ -1,0 +1,58 @@
+# 0007: Remove and flag reports
+
+- **Status:** Draft
+- **Author / date:** Claude, 2026-12-08
+- **Approved by / date:**
+- **Milestone:** Launch readiness
+
+## Problem
+
+There's no way to take down a report: not a spam post, an offensive photo, a photo of a person, or a pet that has gone home. App stores expect apps with user-generated content to let users report objectionable content and to act on it.
+
+## User stories
+
+- As anyone viewing a report, I want to flag it as inappropriate so that it gets reviewed.
+- As the operator, I want to see flagged reports and hide or delete them.
+
+## Acceptance criteria
+
+1. The report details sheet on the map has a **Report a problem** action with reasons: *Spam or fake*, *Inappropriate photo*, *Wrong location*, *Other*.
+2. Flagging calls `POST /found-pets/{id}/flags` with the reason; the app then thanks the user. One device flagging the same report again has no extra effect.
+3. A report with **3 or more flags** is hidden from `GET /found-pets` automatically until reviewed.
+4. Admin endpoints, protected by an `ADMIN_API_KEY` secret sent in a header, let the operator:
+   - list flagged reports with their flags (`GET /admin/found-pets?flagged=true`);
+   - hide or unhide a report (`PATCH /admin/found-pets/{id}` with `hidden`);
+   - delete a report, which also deletes its photo from Cloudinary (`DELETE /admin/found-pets/{id}`).
+5. Requests to admin endpoints without the right key get `401`. If `ADMIN_API_KEY` isn't set, admin endpoints are disabled.
+6. Hidden and deleted reports never appear in `GET /found-pets`, and `GET /found-pets/{id}` returns `404` for them.
+7. Flag creation is rate limited per IP (see spec 0006).
+
+## Design
+
+### API
+
+- New table `ReportFlags`: `Id`, `FoundPetId`, `Reason`, `DeviceId` (random id the app generates and stores), `CreatedAt`.
+- New column `FoundPets.Hidden` (bool, default false).
+- Cloudinary photo deletion needs the public id; store it alongside `PhotoUrl` for new uploads.
+
+### App
+
+- "Report a problem" in the details sheet, with a reason picker.
+- A random device id created on first launch and kept in secure storage.
+
+### Admin
+
+For now the operator uses the admin endpoints with `curl` (documented in the README). An admin screen is out of scope.
+
+## Out of scope
+
+- An admin web dashboard.
+- Letting the person who posted a report edit or delete it (needs identity; covered with the "reunited" status in Milestone 2).
+- Automatic image moderation.
+
+## Open questions
+
+- Is 3 flags the right threshold to auto-hide?
+- Who should get notified of new flags, and how (email, nothing for now)?
+
+## Implementation notes
