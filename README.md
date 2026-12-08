@@ -17,6 +17,10 @@ Prove the core workflow: report a found pet (photo + GPS + optional comment) and
 
 All work is committed directly to `main`.
 
+## How we work
+
+PawMap uses spec-driven development: every feature starts as an approved spec in [`documentation/specs/`](documentation/specs/README.md) before any code is written.
+
 ## Documentation
 
 More docs, including the latest audit, are in [`documentation/`](documentation/README.md).

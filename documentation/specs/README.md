@@ -1,0 +1,29 @@
+# Specs
+
+PawMap uses spec-driven development: **every feature or behaviour change starts as a written spec, and code is written only against an approved spec.**
+
+## The workflow
+
+1. **Draft.** Copy [`_template.md`](_template.md) to `NNNN-short-name.md` (next free number) and fill it in: the problem, user stories, acceptance criteria, API and data changes, and what's out of scope. Set `Status: Draft` and add it to the index below.
+2. **Review.** Susan reads the spec and either asks for changes or approves it. On approval, set `Status: Approved`.
+3. **Build.** Implement against the acceptance criteria, and nothing beyond them. Every acceptance criterion should map to a test where one is practical. If the build shows the spec is wrong, update the spec first, then the code.
+4. **Done.** When every acceptance criterion is met, set `Status: Implemented`, fill in the "Implementation notes" section (the commit, anything that differs from the plan), and update the index.
+
+Small fixes (typos, a bug where the existing spec already says what should happen, dependency bumps) don't need a new spec. If a fix changes behaviour that a spec describes, update that spec in the same commit.
+
+All of this happens on `main`, like the rest of the work: commit the spec, then commit the code that implements it.
+
+## Rules for coding agents
+
+- Don't write feature code without an `Approved` spec. If there isn't one, draft it and ask Susan to approve it.
+- Reference the spec number in commit messages, e.g. `Add lost-pet reports (spec 0003)`.
+- Keep the spec and the code in sync. The spec is the source of truth for what the app should do.
+
+## Index
+
+| # | Spec | Status |
+| --- | --- | --- |
+| 0001 | [Report a found pet](0001-report-found-pet.md) | Implemented (Milestone 1) |
+| 0002 | [Found pets map](0002-found-pets-map.md) | Implemented (Milestone 1) |
+
+The [latest audit](../audit-2026-12-08.md) lists the work that still needs specs, in priority order.
