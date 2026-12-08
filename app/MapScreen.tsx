@@ -22,7 +22,7 @@ type FoundPet = {
 
 type Bounds = { minLat: number; minLng: number; maxLat: number; maxLng: number };
 
-// Roughly Leaflet's zoom 13: a few kilometres across.
+// About a neighbourhood: a few kilometres across.
 const CLOSE_DELTA = 0.05;
 const WORLD_REGION: Region = { latitude: 20, longitude: 0, latitudeDelta: 120, longitudeDelta: 180 };
 const BOUNDS_DEBOUNCE_MS = 500;
