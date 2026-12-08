@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import MapView, { Marker, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { apiFetch, apiFetchWithRetry, LOAD_TIMEOUT_MS } from './api';
@@ -8,7 +8,6 @@ import { photoUri } from './config';
 import { getDeviceId } from './deviceId';
 import { describeError } from './errors';
 import { colors } from './theme';
-import { buildMapHtml } from './mapHtml';
 
 type FoundPet = {
   id: number;
@@ -23,11 +22,9 @@ type FoundPet = {
 
 type Bounds = { minLat: number; minLng: number; maxLat: number; maxLng: number };
 
-type MapMessage =
-  | { type: 'bounds'; bounds: Bounds }
-  | { type: 'select'; id: number };
-
-const USER_ZOOM = 13;
+// Roughly Leaflet's zoom 13: a few kilometres across.
+const CLOSE_DELTA = 0.05;
+const WORLD_REGION: Region = { latitude: 20, longitude: 0, latitudeDelta: 120, longitudeDelta: 180 };
 const BOUNDS_DEBOUNCE_MS = 500;
 
 const FLAG_REASONS: { key: string; label: string }[] = [
@@ -49,8 +46,17 @@ function timeAgo(iso: string) {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+function regionBounds(r: Region): Bounds {
+  return {
+    minLat: r.latitude - r.latitudeDelta / 2,
+    maxLat: r.latitude + r.latitudeDelta / 2,
+    minLng: r.longitude - r.longitudeDelta / 2,
+    maxLng: r.longitude + r.longitudeDelta / 2,
+  };
+}
+
 function boundsQuery(b: Bounds) {
-  // Leaflet can report longitudes past ±180 when the world wraps; the API only accepts -180..180.
+  // A zoomed-out map can reach past ±180 / ±90; the API only accepts real coordinates.
   const params = {
     minLat: clamp(b.minLat, -90, 90),
     minLng: clamp(b.minLng, -180, 180),
@@ -64,8 +70,7 @@ function boundsQuery(b: Bounds) {
 
 export default function MapScreen({ active }: { active: boolean }) {
   const insets = useSafeAreaInsets();
-  const webView = useRef<WebView>(null);
-  const html = useMemo(buildMapHtml, []);
+  const map = useRef<MapView>(null);
 
   const [pets, setPets] = useState<FoundPet[]>([]);
   const [truncated, setTruncated] = useState(false);
@@ -76,17 +81,19 @@ export default function MapScreen({ active }: { active: boolean }) {
   const [selectedPet, setSelectedPet] = useState<FoundPet | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
-  const bounds = useRef<Bounds | null>(null);
+  const bounds = useRef<Bounds>(regionBounds(WORLD_REGION));
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const request = useRef(0);
   const centred = useRef(false);
 
-  const recenter = useCallback((lat: number, lng: number) => {
-    webView.current?.injectJavaScript(`window.recenter(${lat}, ${lng}, ${USER_ZOOM}); true;`);
+  const recenter = useCallback((latitude: number, longitude: number) => {
+    map.current?.animateToRegion(
+      { latitude, longitude, latitudeDelta: CLOSE_DELTA, longitudeDelta: CLOSE_DELTA },
+      500,
+    );
   }, []);
 
   const loadPets = useCallback(async () => {
-    if (!bounds.current) return;
     const id = ++request.current;
     setError(false);
     setLoading(true);
@@ -102,9 +109,6 @@ export default function MapScreen({ active }: { active: boolean }) {
       setPets(results);
       setTruncated(response.headers.get('X-Truncated') === 'true');
       setLoadedOnce(true);
-      webView.current?.injectJavaScript(
-        `window.setMarkers(${JSON.stringify(results.map((p) => ({ id: p.id, lat: p.latitude, lng: p.longitude })))}); true;`,
-      );
       // With no location to centre on, open on the newest report (spec 0009, criterion 1).
       if (!centred.current && results.length > 0) {
         centred.current = true;
@@ -141,24 +145,15 @@ export default function MapScreen({ active }: { active: boolean }) {
     [recenter],
   );
 
-  function onMessage(event: WebViewMessageEvent) {
-    let message: MapMessage;
-    try {
-      message = JSON.parse(event.nativeEvent.data);
-    } catch {
-      return;
-    }
-    if (message.type === 'select') {
-      setSelectedPet(pets.find((p) => p.id === message.id) ?? null);
-    } else if (message.type === 'bounds') {
-      bounds.current = message.bounds;
-      clearTimeout(debounce.current);
-      debounce.current = setTimeout(loadPets, BOUNDS_DEBOUNCE_MS);
-    }
+  function onRegionChangeComplete(region: Region) {
+    bounds.current = regionBounds(region);
+    clearTimeout(debounce.current);
+    debounce.current = setTimeout(loadPets, BOUNDS_DEBOUNCE_MS);
   }
 
-  function onMapLoaded() {
-    if (!centred.current) centreOnUser(false);
+  function onMapReady() {
+    loadPets();
+    centreOnUser(false);
   }
 
   // Refresh whenever the tab is shown so new reports appear.
@@ -178,14 +173,28 @@ export default function MapScreen({ active }: { active: boolean }) {
 
   return (
     <View style={styles.container}>
-      <WebView
-        ref={webView}
-        source={{ html }}
-        originWhitelist={['*']}
-        onMessage={onMessage}
-        onLoadEnd={onMapLoaded}
+      <MapView
+        ref={map}
+        style={StyleSheet.absoluteFill}
+        initialRegion={WORLD_REGION}
+        onMapReady={onMapReady}
+        onRegionChangeComplete={onRegionChangeComplete}
+        showsUserLocation
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
         accessibilityLabel="Map of found pets"
-      />
+      >
+        {pets.map((pet) => (
+          <Marker
+            key={pet.id}
+            coordinate={{ latitude: pet.latitude, longitude: pet.longitude }}
+            pinColor={colors.primary}
+            onPress={() => setSelectedPet(pet)}
+            accessibilityLabel={`Found ${pet.species.toLowerCase()}, reported ${timeAgo(pet.createdAt).toLowerCase()}`}
+            tracksViewChanges={false}
+          />
+        ))}
+      </MapView>
 
       {firstLoadFailed && (
         <View style={[StyleSheet.absoluteFill, styles.centered]}>

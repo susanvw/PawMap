@@ -1,6 +1,6 @@
 # 0008: Production map tiles
 
-- **Status:** Implemented except the provider choice (criteria 1 and 6 wait on it)
+- **Status:** Superseded by [0010](0010-native-maps.md) (native maps chosen 2026-12-08, so no tile provider is needed)
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness

@@ -1,8 +1,8 @@
 # 0010: Native maps
 
-- **Status:** Draft
+- **Status:** Implemented (needs the Google Maps key before an Android build)
 - **Author / date:** Claude, 2026-12-08
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-08 (chose native maps over Stadia and MapTiler)
 - **Milestone:** Launch readiness
 - **Supersedes:** the tile-provider part of [0008](0008-production-map-tiles.md)
 
@@ -44,3 +44,12 @@ Marker clustering, custom map styles, and Google Maps on iOS.
 - Susan needs a Google Cloud project with the Maps SDK for Android turned on. Google requires a billing account even when usage is free.
 
 ## Implementation notes
+
+Implemented 2026-12-08.
+
+- `app/MapScreen.tsx` uses `react-native-maps` 1.27.2 (the version pinned by Expo SDK 57): `MapView` with one `Marker` per report in the primary colour, `showsUserLocation`, and region changes turned into the API bounding box. Spec 0009 behaviour, the banners and Report a problem are unchanged.
+- `app/app.config.js` adds the `react-native-maps` config plugin with `androidGoogleMapsApiKey` from the `GOOGLE_MAPS_ANDROID_API_KEY` build variable. Checked with `expo prebuild`, which writes the key into the Android manifest.
+- Removed: `react-native-webview`, `leaflet`, `app/mapHtml.ts`, `app/vendor/`, `app/scripts/vendor-leaflet.js`, and the `EXPO_PUBLIC_MAP_TILE_*` settings.
+- Type-checks cleanly. Not run on a device yet.
+- **Susan's step:** create a Google Cloud project, enable the Maps SDK for Android, create a key restricted to `com.svwdesign.pawmap` and the EAS signing certificate's SHA-1, and save it with `eas env:create --name GOOGLE_MAPS_ANDROID_API_KEY --environment preview --environment production --visibility sensitive`.
+

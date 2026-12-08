@@ -107,4 +107,6 @@ npm install
 npx expo start
 ```
 
-Type-check with `npm run typecheck`. The map uses a bundled copy of Leaflet (`app/vendor/leaflet.ts`); after changing the `leaflet` version, run `npm run vendor:leaflet`. Production map tiles are set with `EXPO_PUBLIC_MAP_TILE_URL` and `EXPO_PUBLIC_MAP_ATTRIBUTION` (see spec 0008).
+Type-check with `npm run typecheck`.
+
+The map uses native maps (spec 0010): Apple Maps on iOS, and Google Maps on Android. Android builds need `GOOGLE_MAPS_ANDROID_API_KEY`, which is stored as an EAS environment variable and never committed. See spec 0010 for how to create the key.

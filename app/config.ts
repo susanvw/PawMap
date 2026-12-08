@@ -14,11 +14,3 @@ export function photoUri(photoUrl: string) {
   return /^https?:\/\//.test(photoUrl) ? photoUrl : `${API_URL}${photoUrl}`;
 }
 
-// Map tiles (spec 0008). Production builds set EXPO_PUBLIC_MAP_TILE_URL (an {z}/{x}/{y}
-// template including the provider's key) and EXPO_PUBLIC_MAP_ATTRIBUTION in eas.json.
-// The fallback is OpenStreetMap's own tile server, which is for local development only:
-// its usage policy does not allow production apps.
-export const MAP_TILE_URL =
-  process.env.EXPO_PUBLIC_MAP_TILE_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const MAP_ATTRIBUTION =
-  process.env.EXPO_PUBLIC_MAP_ATTRIBUTION ?? '&copy; OpenStreetMap contributors';
