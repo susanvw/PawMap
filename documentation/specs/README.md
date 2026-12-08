@@ -32,5 +32,6 @@ All of this happens on `main`, like the rest of the work: commit the spec, then 
 | 0007 | [Remove and flag reports](0007-remove-and-flag-reports.md) | Implemented |
 | 0008 | [Production map tiles](0008-production-map-tiles.md) | Implemented, tile provider still to choose |
 | 0009 | [Load reports for the visible map area](0009-reports-in-map-area.md) | Implemented |
+| 0010 | [Native maps](0010-native-maps.md) | Draft |
 
 The [latest audit](../audit-2026-12-08.md) lists the work that still needs specs, in priority order.
