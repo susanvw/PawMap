@@ -1,0 +1,46 @@
+# 0014: Contact the person who posted
+
+- **Status:** Draft
+- **Author / date:** Claude, 2026-12-11
+- **Approved by / date:**
+- **Milestone:** 2 (reunite)
+
+## Problem
+
+A finder who sees a lost report, or an owner who sees their pet in a found report, has no way to reach the person who posted it. Without that, PawMap can't reunite anyone.
+
+## User stories
+
+- As an owner, I want to call or message the finder of my pet.
+- As a finder, I want owners to be able to reach me, without being forced to share my number.
+
+## Acceptance criteria
+
+1. The report form has an optional **Contact** section: a phone number and/or an email address, with the note "Shown publicly on your report so people can reach you."
+2. The API validates them: email must look like an email (max 254 characters), phone may contain digits, spaces, `+`, `-`, `(` and `)` (7 to 20 digits). Invalid values get a 400.
+3. The details sheet shows **Call**, **Text** and/or **Email** buttons when the report has contact details. They open the phone's dialler, messages or mail app with the report pre-filled where possible ("About your lost dog on PawMap").
+4. Without contact details, the details sheet says "No contact details. Check back here or with local shelters." 
+5. `GET /found-pets` returns `contactPhone` and `contactEmail` only when set.
+6. Contact details are removed when a report is deleted, and are not returned once a report is reunited.
+7. The privacy policy (spec 0011) mentions that contact details are public.
+
+## Design
+
+### API
+
+- New nullable columns `ContactPhone` and `ContactEmail` on `FoundPets`.
+
+### App
+
+- Two optional text inputs with the right keyboard types; buttons use `Linking.openURL` with `tel:`, `sms:` and `mailto:`.
+
+## Out of scope
+
+- In-app messaging or a masked email relay (would need accounts and an email service). Worth revisiting if people misuse public contact details.
+
+## Open questions
+
+None.
+
+## Implementation notes
+
