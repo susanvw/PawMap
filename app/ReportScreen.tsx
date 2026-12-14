@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,19 +16,34 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import MapView, { Marker } from 'react-native-maps';
 import { ApiError, apiFetch, UPLOAD_TIMEOUT_MS } from './api';
+import { PRIVACY_URL, SUPPORT_URL } from './config';
 import { describeError } from './errors';
+import MyReportsScreen from './MyReportsScreen';
+import { deviceHeaders, rememberOwnReport, type Report, type ReportKind, type Species } from './reports';
 import { colors } from './theme';
 
-type Species = 'Dog' | 'Cat' | 'Other';
 type Coordinates = { latitude: number; longitude: number };
 type LocationState = 'loading' | 'ready' | 'denied' | 'error';
 
 const SPECIES_OPTIONS: Species[] = ['Dog', 'Cat', 'Other'];
+const KIND_OPTIONS: { key: ReportKind; label: string }[] = [
+  { key: 'Found', label: 'I found a pet' },
+  { key: 'Lost', label: 'I lost my pet' },
+];
+// Where the lost-pet pin starts when there's no GPS fix: South Africa.
+const FALLBACK_REGION = { latitude: -29, longitude: 24, latitudeDelta: 12, longitudeDelta: 12 };
+const PIN_DELTA = 0.01;
 
 export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
   const insets = useSafeAreaInsets();
+  const [kind, setKind] = useState<ReportKind>('Found');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [petName, setPetName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [showMyReports, setShowMyReports] = useState(false);
   const [species, setSpecies] = useState<Species | null>(null);
   const [comment, setComment] = useState('');
   const [location, setLocation] = useState<Coordinates | null>(null);
@@ -51,10 +66,14 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
         return;
       }
       const position = await Location.getCurrentPositionAsync();
-      setLocation({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      });
+      // A lost-pet pin the owner already placed wins over a late GPS fix.
+      setLocation(
+        (current) =>
+          current ?? {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          },
+      );
       setLocationState('ready');
     } catch {
       setLocationState('error');
@@ -66,7 +85,7 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
     if (status !== 'granted') {
       Alert.alert(
         'Camera access needed',
-        'PawMap needs the camera to photograph the pet you found. You can turn it on in Settings.',
+        'PawMap needs the camera to photograph the pet. You can turn it on in Settings, or choose a photo instead.',
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Open Settings', onPress: () => Linking.openSettings() },
@@ -80,6 +99,21 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
     }
   }
 
+  // Photo library (spec 0012). The system picker needs no permission prompt on recent iOS and Android.
+  async function choosePhoto() {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5 });
+    if (!result.canceled) {
+      setPhotoUri(result.assets[0].uri);
+    }
+  }
+
+  function chooseKind(next: ReportKind) {
+    if (next === kind) return;
+    setKind(next);
+    // A found report is pinned where the finder is now, not where a lost-pet pin was dragged.
+    if (next === 'Found') captureLocation();
+  }
+
   async function submit() {
     if (!photoUri || !species || !location || submitting) return;
 
@@ -87,7 +121,11 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
     setSlow(false);
     try {
       const formData = new FormData();
+      formData.append('kind', kind);
       formData.append('species', species);
+      if (petName.trim()) formData.append('petName', petName.trim());
+      if (contactPhone.trim()) formData.append('contactPhone', contactPhone.trim());
+      if (contactEmail.trim()) formData.append('contactEmail', contactEmail.trim());
       formData.append('latitude', String(location.latitude));
       formData.append('longitude', String(location.longitude));
       if (comment.trim()) {
@@ -100,11 +138,17 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
       } as unknown as Blob);
 
       // Never retried automatically, so a slow server can't create duplicates (spec 0005).
-      await apiFetch(
+      const response = await apiFetch(
         '/found-pets',
-        { method: 'POST', body: formData },
+        { method: 'POST', body: formData, headers: await deviceHeaders() },
         { timeoutMs: UPLOAD_TIMEOUT_MS, onSlow: () => setSlow(true) },
       );
+      try {
+        const created: Report = await response.json();
+        rememberOwnReport(created.id);
+      } catch {
+        // The report was saved; My reports will pick it up next time.
+      }
 
       setSubmitted(true);
     } catch (error) {
@@ -131,6 +175,8 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
     setPhotoUri(null);
     setSpecies(null);
     setComment('');
+    setPetName('');
+    // Contact details are kept: the same person usually posts again.
     setSubmitted(false);
     captureLocation();
   }
@@ -140,15 +186,22 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
   const missing: string[] = [];
   if (!photoUri) missing.push('a photo');
   if (!species) missing.push('the species');
-  if (locationState === 'loading') missing.push('your location (still locating…)');
-  else if (!location) missing.push('your location');
+  if (location) {
+    // ok
+  } else if (kind === 'Lost') missing.push('where your pet was last seen (tap the map)');
+  else if (locationState === 'loading') missing.push('your location (still locating…)');
+  else missing.push('your location');
+
+  const lost = kind === 'Lost';
 
   if (submitted) {
     return (
       <View style={[styles.container, styles.confirmation, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.confirmationTitle}>Thank you!</Text>
         <Text style={styles.confirmationBody}>
-          Your report is on the map. Thanks for helping reunite this pet with their owner.
+          {lost
+            ? 'Your report is on the map. We hope your pet is home soon. When they are, mark the report as reunited in My reports.'
+            : 'Your report is on the map. Thanks for helping reunite this pet with their owner.'}
         </Text>
         <Pressable
           style={styles.submitButton}
@@ -180,8 +233,28 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
+        <View style={styles.speciesRow} accessibilityRole="radiogroup">
+          {KIND_OPTIONS.map((option) => {
+            const selected = kind === option.key;
+            return (
+              <Pressable
+                key={option.key}
+                style={[styles.speciesButton, selected && styles.speciesButtonSelected]}
+                onPress={() => chooseKind(option.key)}
+                accessibilityRole="radio"
+                accessibilityLabel={option.label}
+                accessibilityState={{ checked: selected }}
+              >
+                <Text style={[styles.speciesButtonText, selected && styles.speciesButtonTextSelected]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Text style={styles.title} accessibilityRole="header">
-          I Found a Pet
+          {lost ? 'Report a Lost Pet' : 'I Found a Pet'}
         </Text>
 
         <Pressable
@@ -200,6 +273,9 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
           ) : (
             <Text style={styles.photoButtonText}>Take Photo</Text>
           )}
+        </Pressable>
+        <Pressable onPress={choosePhoto} accessibilityRole="button" hitSlop={8} style={styles.centerLink}>
+          <Text style={styles.link}>{photoUri ? 'Choose a different photo' : 'Or choose a photo from your library'}</Text>
         </Pressable>
 
         <View style={styles.speciesRow} accessibilityRole="radiogroup">
@@ -222,16 +298,38 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
           })}
         </View>
 
+        {lost && (
+          <TextInput
+            style={styles.input}
+            placeholder="Pet’s name (optional)"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Pet’s name, optional"
+            value={petName}
+            onChangeText={setPetName}
+            maxLength={50}
+          />
+        )}
+
         <TextInput
           style={styles.comment}
-          placeholder="Comment (optional)"
+          placeholder={lost ? 'Description: colour, collar, chip… (optional)' : 'Comment (optional)'}
           placeholderTextColor={colors.textMuted}
-          accessibilityLabel="Comment, optional"
+          accessibilityLabel={lost ? 'Description, optional' : 'Comment, optional'}
           value={comment}
           onChangeText={setComment}
+          maxLength={500}
           multiline
         />
 
+        {lost && (
+          <View style={styles.pinBox}>
+            <Text style={styles.sectionTitle}>Where was your pet last seen?</Text>
+            <Text style={styles.hint}>Tap the map or drag the pin.</Text>
+            <LastSeenPicker location={location} onChange={setLocation} />
+          </View>
+        )}
+
+        {!lost && (
         <View style={styles.locationRow} accessibilityLiveRegion="polite">
           {locationState === 'loading' && (
             <>
@@ -279,8 +377,42 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
           )}
         </View>
 
+        )}
+
+        <View style={styles.contactBox}>
+          <Text style={styles.sectionTitle}>Contact (optional)</Text>
+          <Text style={styles.hint}>Shown publicly on your report so people can reach you.</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Phone number"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Phone number, optional"
+            value={contactPhone}
+            onChangeText={setContactPhone}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+            maxLength={30}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Email"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Email, optional"
+            value={contactEmail}
+            onChangeText={setContactEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            maxLength={254}
+          />
+        </View>
+
         <Text style={styles.privacy}>
-          The photo, your comment and the location will be visible to everyone on the map.
+          The photo, your {lost ? 'description' : 'comment'}, the location and any contact details will be visible
+          to everyone on the map.
         </Text>
 
         {!canSubmit && !submitting && missing.length > 0 && (
@@ -307,12 +439,112 @@ export default function ReportScreen({ onViewMap }: { onViewMap: () => void }) {
             Connecting to PawMap… this can take up to a minute.
           </Text>
         )}
+
+        <View style={styles.footer}>
+          <Pressable onPress={() => setShowMyReports(true)} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.link}>My reports</Text>
+          </Pressable>
+          <View style={styles.footerLinks}>
+            <Pressable onPress={() => Linking.openURL(SUPPORT_URL)} accessibilityRole="link" hitSlop={8}>
+              <Text style={styles.footerLink}>Help</Text>
+            </Pressable>
+            <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" hitSlop={8}>
+              <Text style={styles.footerLink}>Privacy</Text>
+            </Pressable>
+          </View>
+        </View>
       </ScrollView>
+      <MyReportsScreen visible={showMyReports} onClose={() => setShowMyReports(false)} />
     </KeyboardAvoidingView>
   );
 }
 
+/** Map with a draggable pin for where a lost pet was last seen (spec 0012). */
+function LastSeenPicker({
+  location,
+  onChange,
+}: {
+  location: Coordinates | null;
+  onChange: (c: Coordinates) => void;
+}) {
+  const map = useRef<MapView>(null);
+  const centred = useRef(false);
+
+  // Zoom in once, when the first position (GPS or the owner's tap) arrives; after that the owner pans freely.
+  useEffect(() => {
+    if (location && !centred.current) {
+      centred.current = true;
+      map.current?.animateToRegion({ ...location, latitudeDelta: PIN_DELTA, longitudeDelta: PIN_DELTA }, 300);
+    }
+  }, [location]);
+
+  return (
+    <MapView
+      ref={map}
+      style={styles.pinMap}
+      initialRegion={
+        location ? { ...location, latitudeDelta: PIN_DELTA, longitudeDelta: PIN_DELTA } : FALLBACK_REGION
+      }
+      onPress={(e) => onChange(e.nativeEvent.coordinate)}
+      toolbarEnabled={false}
+      accessibilityLabel="Map for choosing where your pet was last seen"
+    >
+      {location && (
+        <Marker
+          coordinate={location}
+          draggable
+          pinColor={colors.lost}
+          onDragEnd={(e) => onChange(e.nativeEvent.coordinate)}
+        />
+      )}
+    </MapView>
+  );
+}
+
 const styles = StyleSheet.create({
+  centerLink: {
+    alignSelf: 'center',
+    marginTop: -8,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: colors.text,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinBox: {
+    gap: 6,
+  },
+  pinMap: {
+    height: 220,
+    borderRadius: 12,
+  },
+  contactBox: {
+    gap: 8,
+  },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  footerLinks: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  footerLink: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    textDecorationLine: 'underline',
+  },
   flex: {
     flex: 1,
     backgroundColor: colors.background,

@@ -1,8 +1,8 @@
 # 0012: Lost-pet reports
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-11
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)
 
 ## Problem
@@ -51,3 +51,10 @@ PawMap only lets finders post found pets. Owners who have lost a pet can't post 
 
 ## Implementation notes
 
+Implemented 2026-12-14. Open question decided with the defaults on approval: lost reports stay listed for 60 days (`FoundPetsList:LostDefaultDays`).
+
+- Data: `Kind` (default `Found` for existing rows) and `PetName` columns, index on `Kind` (migration `AddLostReportsOwnersAndContact`).
+- `POST /found-pets` takes `kind` and `petName`; `GET /found-pets` takes `kind` and `species`.
+- App: "I found a pet / I lost my pet" choice at the top of the report screen; "choose a photo from your library"; pet name and a "last seen" map with a draggable pin for lost reports; switching back to found re-reads GPS.
+- Map: lost pins in orange (`colors.lost`), found in blue; titles like "Lost dog: Bella"; filter chips for All / Lost / Found and species.
+- Tests: `ReuniteTests` (kind and pet name, validation, filters, lost reports listed longer).

@@ -4,7 +4,8 @@ public static class Helpers
 {
     public static MultipartFormDataContent ReportForm(
         string species = "Dog", double latitude = -33.9, double longitude = 18.4,
-        string? comment = null, string contentType = "image/jpeg", int photoBytes = 100)
+        string? comment = null, string contentType = "image/jpeg", int photoBytes = 100,
+        string? kind = null, string? petName = null, string? contactPhone = null, string? contactEmail = null)
     {
         var form = new MultipartFormDataContent
         {
@@ -13,6 +14,10 @@ public static class Helpers
             { new StringContent(longitude.ToString(System.Globalization.CultureInfo.InvariantCulture)), "longitude" },
         };
         if (comment is not null) form.Add(new StringContent(comment), "comment");
+        if (kind is not null) form.Add(new StringContent(kind), "kind");
+        if (petName is not null) form.Add(new StringContent(petName), "petName");
+        if (contactPhone is not null) form.Add(new StringContent(contactPhone), "contactPhone");
+        if (contactEmail is not null) form.Add(new StringContent(contactEmail), "contactEmail");
 
         var photo = new ByteArrayContent(new byte[photoBytes]);
         photo.Headers.ContentType = new MediaTypeHeaderValue(contentType);
@@ -23,17 +28,19 @@ public static class Helpers
     /// <summary>Inserts a report straight into the database, bypassing the API and its rate limits.</summary>
     public static async Task<FoundPet> SeedAsync(
         PawMapFactory factory, double latitude = -33.9, double longitude = 18.4,
-        DateTimeOffset? createdAt = null, bool hidden = false)
+        DateTimeOffset? createdAt = null, bool hidden = false,
+        ReportKind kind = ReportKind.Found, PetSpecies species = PetSpecies.Cat, string status = ReportStatus.Open)
     {
         await using var db = factory.CreateDbContext();
         var pet = new FoundPet
         {
-            Species = PetSpecies.Cat,
+            Kind = kind,
+            Species = species,
             PhotoUrl = "https://photos.example/seed.jpg",
             PhotoPublicId = "seed",
             Latitude = latitude,
             Longitude = longitude,
-            Status = "Found",
+            Status = status,
             CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
             Hidden = hidden,
         };

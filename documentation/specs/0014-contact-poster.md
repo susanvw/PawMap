@@ -1,8 +1,8 @@
 # 0014: Contact the person who posted
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-11
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)
 
 ## Problem
@@ -44,3 +44,10 @@ None.
 
 ## Implementation notes
 
+Implemented 2026-12-14.
+
+- Data: `ContactPhone` (max 30) and `ContactEmail` (max 254).
+- Responses omit `contactPhone`/`contactEmail` when not set, and once a report is reunited (except in `/my-reports`, where the poster sees their own).
+- App: optional phone and email fields on the report form, kept between reports; Call, Text and Email buttons in the details sheet, with the email subject pre-filled.
+- Privacy policy covers public contact details.
+- Tests: `ReuniteTests` (validation, shown only when set, hidden after reunited).

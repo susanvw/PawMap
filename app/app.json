@@ -8,7 +8,13 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.svwdesign.pawmap"
+      "bundleIdentifier": "com.svwdesign.pawmap",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -31,13 +37,14 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "PawMap uses your camera to photograph found pets."
+          "cameraPermission": "PawMap uses your camera to photograph found pets.",
+          "photosPermission": "PawMap uses your photo library so you can choose a photo of your pet."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "PawMap uses your location to record where a pet was found."
+          "locationWhenInUsePermission": "PawMap uses your location to record where a pet was found and to show pets near you."
         }
       ]
     ],

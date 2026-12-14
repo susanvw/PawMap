@@ -10,4 +10,5 @@ export const colors = {
   textMuted: '#6b6b6b', // 5.3:1 on white (AA)
   error: '#c0392b',
   onPrimary: '#fff',
+  lost: '#c2410c', // pins and labels for lost pets (spec 0012), 5.2:1 on white
 };

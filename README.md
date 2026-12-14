@@ -65,14 +65,28 @@ The API applies EF Core migrations automatically on startup, so `dotnet run` is 
 
 The app reads its API address from `EXPO_PUBLIC_API_URL`, which `app/eas.json` sets for the preview and production builds. In local development it falls back to the LAN IP in `app/config.ts`.
 
+## Releasing to Google Play and TestFlight
+
+Builds run on EAS from GitHub Actions ([`release.yml`](.github/workflows/release.yml), spec 0011). Every push to `main` also runs [`ci.yml`](.github/workflows/ci.yml): API tests and the app type check.
+
+One-off setup:
+
+1. **Expo:** create an access token (expo.dev > Account settings > Access tokens) and add it as the repository secret `EXPO_TOKEN` (GitHub > Settings > Secrets and variables > Actions).
+2. **Google Maps (Android):** add the key as an EAS environment variable `GOOGLE_MAPS_ANDROID_API_KEY` for the production environment.
+3. **Google Play:** create the app in Play Console with package `com.svwdesign.pawmap`, create a service account with release access, and upload its JSON key in expo.dev > project > Credentials > Android > Google Service Account Key.
+4. **Apple:** create the app in App Store Connect with bundle id `com.svwdesign.pawmap` and put its Apple ID (a number) in `app/eas.json` under `submit.production.ios.ascAppId`. For signing without an interactive login, create an App Store Connect **team** API key (Admin role) and add the secrets `EXPO_ASC_API_KEY_P8` (file contents), `EXPO_ASC_KEY_ID`, `EXPO_ASC_ISSUER_ID` and `EXPO_APPLE_TEAM_ID`. Alternatively run `npx eas-cli build -p ios --profile production` once on a computer to create the credentials interactively.
+
+To release: push a tag such as `release-1.0.0-1` (or run **Release** from the Actions tab). Android goes to the internal testing track as a draft and iOS to TestFlight. Build numbers increase automatically. Store listing text and privacy answers are in [`documentation/store-listing.md`](documentation/store-listing.md). The privacy policy and support pages the stores link to live on svwdesign.com; their HTML is in [`documentation/website/pawmap/`](documentation/website/pawmap/).
+
 ## API
 
 Behaviour is specified in [`documentation/specs/`](documentation/specs/README.md).
 
 - `GET /health`: health check (not rate limited)
-- `POST /found-pets`: multipart form: `species` (Dog/Cat/Other), `latitude`, `longitude`, `photo` (JPEG/PNG/WebP/HEIC, max 10 MB), `comment` (optional, max 500 chars). Invalid input returns a 400 validation problem. Limited to 5 per 10 minutes and 20 per day per IP (429 with `Retry-After`).
-- `GET /found-pets?minLat=&minLng=&maxLat=&maxLng=&since=`: reports in a map area (all four box values or none), from the last 30 days unless `since` is given, newest first, at most 200. `X-Truncated: true` means more matched.
+- `POST /found-pets`: multipart form: `kind` (Found/Lost, default Found), `species` (Dog/Cat/Other), `petName` (optional, max 50), `latitude`, `longitude`, `photo` (JPEG/PNG/WebP/HEIC, max 10 MB), `comment` (optional, max 500 chars), `contactPhone` and `contactEmail` (optional, public). Send the `X-Device-Id` header so the poster can manage the report later. Invalid input returns a 400 validation problem. Limited to 5 per 10 minutes and 20 per day per IP (429 with `Retry-After`).
+- `GET /found-pets?minLat=&minLng=&maxLat=&maxLng=&since=&kind=&species=`: open (not reunited) reports in a map area (all four box values or none), from the last 30 days for found and 60 days for lost unless `since` is given, newest first, at most 200. `X-Truncated: true` means more matched.
 - `GET /found-pets/{id}`: a single report (404 if hidden)
+- `GET /my-reports`, `PATCH /found-pets/{id}` with `{ "status": "Reunited" }`, `DELETE /found-pets/{id}`: the poster's own reports, identified by the `X-Device-Id` header (404 for anyone else's). Limited to 30 changes per hour per IP.
 - `POST /found-pets/{id}/flags`: JSON `{ "reason": "Spam|Inappropriate|WrongLocation|Other", "deviceId": "..." }`. Three flags hide the report until it's reviewed.
 
 ### Moderation
@@ -88,7 +102,7 @@ curl -X DELETE -H "X-Admin-Key: $KEY" https://pawmap-api.onrender.com/admin/foun
 
 ### Settings
 
-Optional environment variables on Render (defaults in brackets): `RateLimits__ReportsPer10Minutes` (5), `RateLimits__ReportsPerDay` (20), `RateLimits__ReadsPerMinute` (120), `RateLimits__FlagsPerHour` (10), `Moderation__AutoHideFlagCount` (3), `FoundPetsList__MaxResults` (200), `FoundPetsList__DefaultDays` (30), `ForwardedHeaders__ForwardLimit` (1).
+Optional environment variables on Render (defaults in brackets): `RateLimits__ReportsPer10Minutes` (5), `RateLimits__ReportsPerDay` (20), `RateLimits__ReadsPerMinute` (120), `RateLimits__FlagsPerHour` (10), `Moderation__AutoHideFlagCount` (3), `FoundPetsList__MaxResults` (200), `FoundPetsList__DefaultDays` (30), `FoundPetsList__LostDefaultDays` (60), `RateLimits__OwnerActionsPerHour` (30), `ForwardedHeaders__ForwardLimit` (1).
 
 ### Tests
 

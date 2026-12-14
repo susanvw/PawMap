@@ -72,19 +72,23 @@ public record AdminFlagResponse(FlagReason Reason, DateTimeOffset CreatedAt);
 
 public record AdminFoundPetResponse(
     int Id,
+    ReportKind Kind,
     PetSpecies Species,
+    string? PetName,
     string PhotoUrl,
     string? Comment,
     double Latitude,
     double Longitude,
     string Status,
     DateTimeOffset CreatedAt,
+    string? ContactPhone,
+    string? ContactEmail,
     bool Hidden,
     DateTimeOffset? ReviewedAt,
     IEnumerable<AdminFlagResponse> Flags)
 {
     public static AdminFoundPetResponse From(FoundPet p) => new(
-        p.Id, p.Species, p.PhotoUrl, p.Comment, p.Latitude, p.Longitude, p.Status, p.CreatedAt,
-        p.Hidden, p.ReviewedAt,
+        p.Id, p.Kind, p.Species, p.PetName, p.PhotoUrl, p.Comment, p.Latitude, p.Longitude, p.Status, p.CreatedAt,
+        p.ContactPhone, p.ContactEmail, p.Hidden, p.ReviewedAt,
         p.Flags.OrderBy(f => f.CreatedAt).Select(f => new AdminFlagResponse(f.Reason, f.CreatedAt)));
 }

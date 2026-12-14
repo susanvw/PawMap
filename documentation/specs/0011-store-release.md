@@ -1,8 +1,8 @@
 # 0011: Store release and CI
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-11
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** Launch readiness
 
 ## Problem
@@ -17,8 +17,8 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ## Acceptance criteria
 
-1. The API serves a privacy policy page at `GET /privacy` (static HTML in `api/wwwroot`). It says what is collected (photo, pet details, the location you choose, an anonymous device id, optional contact details from spec 0014), that reports are public, how long they stay up, how to ask for removal, and the contact email.
-2. The app links to the privacy policy from both screens (a small "Privacy" link), opening it in the browser.
+1. A privacy policy page and a support page are published on Susan's website at `https://svwdesign.com/pawmap/privacy` and `https://svwdesign.com/pawmap/support` (changed 2026-12-14 at Susan's request; the HTML for both is kept in `documentation/website/pawmap/`). The privacy policy says what is collected (photo, pet details, the location you choose, an anonymous device id, optional contact details from spec 0014), that reports are public, how long they stay up, how to ask for removal, and the contact email.
+2. The app links to the privacy policy and the support page from both screens (small "Privacy" and "Help" links), opening them in the browser.
 3. `app.json` has an iOS photo library usage string (for spec 0012), `ITSAppUsesNonExemptEncryption: false`, and `buildNumber`/`versionCode` handled by EAS remote versioning (`autoIncrement`).
 4. `eas.json` has a `production` submit profile: Android to the **internal** testing track as a draft release, iOS to TestFlight using the App Store Connect app id.
 5. A GitHub Actions workflow `ci.yml` runs on every push to `main`: builds the API and runs `api.Tests` against a Postgres service container, and runs `npm ci` and `tsc --noEmit` for the app.
@@ -28,13 +28,13 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ## Design
 
-### API
+### Website
 
-- `api/wwwroot/privacy.html`, served at `/privacy` (a mapped route that returns the file, so the URL has no `.html`).
+- `documentation/website/pawmap/privacy.html` and `support.html`, uploaded by Susan to svwdesign.com. The support page covers how to use the app, how to remove a report, and contact details.
 
 ### App
 
-- A "Privacy" link in the footer of the report screen and the map's info area, using `Linking.openURL(API_URL + '/privacy')`.
+- "Privacy" and "Help" links in the footer of the report screen and the map's details sheet, using `Linking.openURL` with `PRIVACY_URL` and `SUPPORT_URL` from `config.ts`.
 
 ### Build and release
 
@@ -55,3 +55,11 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ## Implementation notes
 
+Implemented 2026-12-14.
+
+- The privacy and support pages are static HTML in `documentation/website/pawmap/`, for svwdesign.com/pawmap/privacy and /support. They contain a `[contact email]` placeholder for Susan to fill in when uploading. (A first version served the policy from the API at `/privacy`; Susan asked for her website instead.)
+- App: "Help" and "Privacy" links at the bottom of the report screen and in the map's details sheet.
+- `app.json`: photo library usage string, `ITSAppUsesNonExemptEncryption: false`. Versions were already remote with `autoIncrement`.
+- `eas.json`: `submit.production.android` goes to the `internal` track as a `draft`; `submit.production.ios.ascAppId` still needs the App Store Connect app id.
+- `.github/workflows/ci.yml` (API tests against a Postgres service, `tsc --noEmit`) and `.github/workflows/release.yml` (tag `release-*` or manual run; Android and iOS build as separate jobs so one can fail without stopping the other; optional ASC API key secrets).
+- Store text and privacy answers: `documentation/store-listing.md`. README has the release steps.

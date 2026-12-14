@@ -1,8 +1,8 @@
 # 0013: Manage your own reports (reunited, delete)
 
-- **Status:** Draft
+- **Status:** Implemented
 - **Author / date:** Claude, 2026-12-11
-- **Approved by / date:**
+- **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)
 
 ## Problem
@@ -48,3 +48,10 @@ None.
 
 ## Implementation notes
 
+Implemented 2026-12-14.
+
+- Data: `OwnerDeviceHash` (SHA-256 hex of the `X-Device-Id` header), indexed. `Status` is now `Open` or `Reunited`; the migration turns old `Found` values into `Open`.
+- `GET /my-reports`, `PATCH /found-pets/{id}` (`{ "status": "Reunited" }` only) and `DELETE /found-pets/{id}`, all keyed on `X-Device-Id`; 404 for other devices and ownerless reports. `GET /found-pets/{id}` still returns a reunited report (with its status) so a link to it doesn't break; the list hides it.
+- Rate limit `RateLimits:OwnerActionsPerHour` (30) for PATCH/DELETE; `/my-reports` counts as a read.
+- App: `MyReportsScreen.tsx` (opened from "My reports" on the report screen) and owner actions in the map's details sheet, both with a confirmation.
+- Tests: `ReuniteTests` (own reports only, reunited hides from the list, 404 cases, delete removes the photo).

@@ -31,7 +31,8 @@ public class FoundPetTests
         var pet = await created.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Dog", pet.GetProperty("species").GetString());
         Assert.Equal("Friendly", pet.GetProperty("comment").GetString());
-        Assert.Equal("Found", pet.GetProperty("status").GetString());
+        Assert.Equal("Open", pet.GetProperty("status").GetString());
+        Assert.Equal("Found", pet.GetProperty("kind").GetString());
         Assert.False(pet.TryGetProperty("hidden", out _), "internal fields must not be public");
 
         var id = pet.GetProperty("id").GetInt32();

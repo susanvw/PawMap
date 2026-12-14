@@ -1,0 +1,49 @@
+# Spec 0011: every push to main builds and tests the API and type-checks the app.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pawmap
+          POSTGRES_PASSWORD: pawmap
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U pawmap"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test
+        working-directory: api.Tests
+        env:
+          PAWMAP_TEST_DB: Host=localhost;Port=5433;Username=pawmap;Password=pawmap
+        run: dotnet test
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit

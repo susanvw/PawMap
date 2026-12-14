@@ -28,6 +28,7 @@ public static class RateLimiting
                 Window(IsCreateReport, "reports-10m", limits.ReportsPer10Minutes, TimeSpan.FromMinutes(10)),
                 Window(IsCreateReport, "reports-day", limits.ReportsPerDay, TimeSpan.FromDays(1)),
                 Window(IsCreateFlag, "flags-hour", limits.FlagsPerHour, TimeSpan.FromHours(1)),
+                Window(IsOwnerAction, "owner-hour", limits.OwnerActionsPerHour, TimeSpan.FromHours(1)),
                 Window(IsRead, "reads-1m", limits.ReadsPerMinute, TimeSpan.FromMinutes(1)));
 
             options.OnRejected = async (context, cancellationToken) =>
@@ -64,8 +65,15 @@ public static class RateLimiting
         && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
         && r.Path.Value!.EndsWith("/flags", StringComparison.OrdinalIgnoreCase);
 
+    // PATCH or DELETE of your own report (spec 0013).
+    private static bool IsOwnerAction(HttpRequest r) =>
+        (HttpMethods.IsPatch(r.Method) || HttpMethods.IsDelete(r.Method))
+        && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsRead(HttpRequest r) =>
-        HttpMethods.IsGet(r.Method) && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase);
+        HttpMethods.IsGet(r.Method)
+        && (r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
+            || r.Path.StartsWithSegments("/my-reports", StringComparison.OrdinalIgnoreCase));
 
     private static PartitionedRateLimiter<HttpContext> Window(
         Func<HttpRequest, bool> applies, string name, int permits, TimeSpan window) =>

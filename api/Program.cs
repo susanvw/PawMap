@@ -37,6 +37,7 @@ app.UseRateLimiter();
 app.UseStaticFiles();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+
 app.MapFoundPetEndpoints();
 app.MapAdminEndpoints(app.Configuration);
 
