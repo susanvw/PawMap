@@ -15,7 +15,7 @@ export function photoUri(photoUrl: string) {
 }
 
 
-// PawMap's pages on the svwdesign.com website (spec 0011). The HTML for both is in
+// PawMap's pages on the svwdesign.com website (spec 0011). Their HTML is in
 // documentation/website/pawmap/.
-export const PRIVACY_URL = 'https://svwdesign.com/pawmap/privacy';
-export const SUPPORT_URL = 'https://svwdesign.com/pawmap/support';
+export const PRIVACY_URL = 'https://svwdesign.com/pawmap/privacy/';
+export const SUPPORT_URL = 'https://svwdesign.com/pawmap/support/';

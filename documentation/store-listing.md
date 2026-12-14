@@ -9,11 +9,12 @@ Prepared for spec 0011 (2026-12-14). Paste these into Google Play Console and Ap
 | App name | PawMap (fallback: PawMap: Lost & Found Pets) |
 | Subtitle (iOS, 30 chars) | Reunite lost and found pets |
 | Short description (Play, 80 chars) | Post lost or found pets on a map and help them get home. |
-| Marketing URL (optional) | https://svwdesign.com/pawmap/support |
+| Marketing URL (optional) | https://svwdesign.com/pawmap/support/ |
 | Category | Lifestyle (both stores) |
 | Price | Free, no in-app purchases, no ads |
-| Privacy policy URL | https://svwdesign.com/pawmap/privacy |
-| Support URL | https://svwdesign.com/pawmap/support |
+| Privacy policy URL | https://svwdesign.com/pawmap/privacy/ |
+| Support URL | https://svwdesign.com/pawmap/support/ |
+| Delete data URL (Play data safety) | https://svwdesign.com/pawmap/account-deletion/ |
 | Support / contact email | **[contact email]** |
 | Keywords (iOS, 100 chars) | lost pet,found dog,missing cat,pet finder,lost dog,animal rescue,reunite,stray,pets,map |
 | Age rating | Everyone / 4+ (user-generated content: users can report content; no unrestricted web access) |
@@ -41,7 +42,7 @@ No account needed. Reports stay up for 30 days (found) or 60 days (lost). Anyone
 | Device or other IDs (random install id, stored hashed) | Yes | No | App functionality, fraud prevention | Required |
 
 - Data is encrypted in transit: **Yes** (HTTPS).
-- Users can request deletion: **Yes** (delete in My reports, or contact us).
+- Users can request deletion: **Yes** (delete in My reports, or contact us). Data deletion URL: https://svwdesign.com/pawmap/account-deletion/
 - No ads, no analytics, not sold.
 - Account creation: none, so the account deletion requirement does not apply.
 

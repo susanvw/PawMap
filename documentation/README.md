@@ -2,7 +2,7 @@
 
 - [Project README](../README.md): overview, running locally, deploying the API (Render + Neon + Cloudinary), and the API endpoints.
 - [Specs](specs/README.md): the spec-driven development workflow, the spec template, and every feature spec with its status. Start here before building anything.
-- [Website pages](website/pawmap/): the PawMap privacy policy and support pages to upload to svwdesign.com/pawmap/privacy and /support.
+- [Website pages](website/pawmap/): the PawMap privacy policy, support and data deletion pages, to upload to svwdesign.com/pawmap/privacy/, /support/ and /account-deletion/ (each folder's `index.html`).
 - [Store listing](store-listing.md): store text, data-safety and App Privacy answers, and review notes for Google Play and the App Store.
 - [Audit, 2026-12-08](audit-2026-12-08.md): latest audit, with a prioritized list of what's left to build.
 - [Audit, 2026-11-21](audit-2026-11-21.md): what was left after Milestone 1, with notes on what has since been fixed.
