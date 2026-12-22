@@ -61,7 +61,7 @@ The API applies EF Core migrations automatically on startup, so `dotnet run` is 
 1. Create a Neon project and copy its connection string.
 2. Create a Cloudinary account and copy the `CLOUDINARY_URL` from its dashboard. Render's disk is wiped on every deploy, so photos must live in Cloudinary.
 3. In Render, choose **New > Blueprint** and point it at this repo. It reads `render.yaml`, builds `api/Dockerfile`, and asks for `DATABASE_URL` (the Neon string) and `CLOUDINARY_URL`.
-4. The service URL should be `https://pawmap-api.onrender.com`. If Render gives it a different name, update `EXPO_PUBLIC_API_URL` in `app/eas.json`.
+4. The service URL should be `https://pawmap-svw-api.onrender.com`. If Render gives it a different name, update `EXPO_PUBLIC_API_URL` in `app/eas.json`. (The plain `pawmap-api.onrender.com` name is taken by a different app, which is why the map failed to load in December 2026.) After deploying, open `/health` on the new address and check it says `"status":"healthy"`.
 
 The app reads its API address from `EXPO_PUBLIC_API_URL`, which `app/eas.json` sets for the preview and production builds. In local development it falls back to the LAN IP in `app/config.ts`.
 
@@ -94,10 +94,10 @@ Behaviour is specified in [`documentation/specs/`](documentation/specs/README.md
 The `/admin` endpoints need the `X-Admin-Key` header to match `ADMIN_API_KEY` (Render generates it; without it they return 404).
 
 ```bash
-export KEY=...   # from Render > pawmap-api > Environment
-curl -H "X-Admin-Key: $KEY" "https://pawmap-api.onrender.com/admin/found-pets?flagged=true"
-curl -X PATCH -H "X-Admin-Key: $KEY" -H "Content-Type: application/json" -d '{"hidden":false}' https://pawmap-api.onrender.com/admin/found-pets/123
-curl -X DELETE -H "X-Admin-Key: $KEY" https://pawmap-api.onrender.com/admin/found-pets/123
+export KEY=...   # from Render > pawmap-svw-api > Environment
+curl -H "X-Admin-Key: $KEY" "https://pawmap-svw-api.onrender.com/admin/found-pets?flagged=true"
+curl -X PATCH -H "X-Admin-Key: $KEY" -H "Content-Type: application/json" -d '{"hidden":false}' https://pawmap-svw-api.onrender.com/admin/found-pets/123
+curl -X DELETE -H "X-Admin-Key: $KEY" https://pawmap-svw-api.onrender.com/admin/found-pets/123
 ```
 
 ### Settings

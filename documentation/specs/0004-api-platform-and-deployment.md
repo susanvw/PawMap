@@ -18,8 +18,8 @@ The API has to run locally for development and on hosted infrastructure for real
 5. When `PORT` is set (Render), the API listens on `0.0.0.0:$PORT`.
 6. `GET /health` returns `200 {"status":"healthy"}` and is Render's health check.
 7. Local development: `docker compose up -d` starts Postgres 17 on port 5433, and `appsettings.Development.json` points at it. The API runs on `http://localhost:5288`.
-8. Production: `render.yaml` defines the `pawmap-api` web service built from `api/Dockerfile`, with `DATABASE_URL` (Neon) and `CLOUDINARY_URL` as secrets.
-9. The app reads its API address from `EXPO_PUBLIC_API_URL`. `app/eas.json` sets it to `https://pawmap-api.onrender.com` for the preview and production builds; local development falls back to the LAN IP in `app/config.ts`. Photo URLs that are already absolute are used as-is; relative ones are prefixed with the API address.
+8. Production: `render.yaml` defines the `pawmap-svw-api` web service built from `api/Dockerfile`, with `DATABASE_URL` (Neon) and `CLOUDINARY_URL` as secrets.
+9. The app reads its API address from `EXPO_PUBLIC_API_URL`. `app/eas.json` sets it to `https://pawmap-svw-api.onrender.com` for the preview and production builds; local development falls back to the LAN IP in `app/config.ts`. Photo URLs that are already absolute are used as-is; relative ones are prefixed with the API address.
 10. Enums are serialised as strings in JSON.
 
 ## Design

@@ -3,7 +3,7 @@
 # then fill in the two secret env vars when prompted.
 services:
   - type: web
-    name: pawmap-api
+    name: pawmap-svw-api
     runtime: docker
     rootDir: api
     dockerfilePath: ./Dockerfile
