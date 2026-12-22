@@ -599,3 +599,428 @@ guidance.
 > At the end, give me a concise list of the **top 10 actions** I should
 > take first. Stop after delivering the report and wait for my approval
 > before changing any code.
+
+# 15. Specification-Driven Development (SDD) — mandatory project standard
+
+This project uses Specification-Driven Development. Specifications are first-class engineering artefacts and must guide discovery, design, implementation, testing and future changes.
+
+The goal is to establish an accurate, maintainable specification set for **every application and shared component in the repository**, not merely produce a high-level summary.
+
+## 15.1 Core SDD principles
+
+1. Treat approved specifications as the source of truth for intended behaviour.
+2. Treat the existing implementation as evidence of current behaviour, not automatic proof of intended behaviour.
+3. Never silently convert an implementation detail, assumption or suspected bug into a requirement.
+4. Distinguish clearly between:
+   - **Verified current behaviour** — directly evidenced in code, tests, configuration or observed execution.
+   - **Documented requirement** — explicitly stated in existing product documentation or approved specifications.
+   - **Inferred requirement** — strongly suggested by implementation or user journeys but not formally confirmed.
+   - **Open question** — cannot safely be resolved from available evidence.
+   - **Defect / specification gap** — implementation conflicts with an approved requirement, or required behaviour is absent/undefined.
+5. Do not invent product features, user roles, business rules, data retention periods, service-level objectives or compliance obligations.
+6. Every material requirement must be testable and uniquely identifiable.
+7. Maintain traceability from requirement → design/API/data model → implementation location → test → audit finding.
+8. When a change is requested, update the relevant specification before or alongside implementation. Do not let code and specifications drift.
+9. Keep specifications concise, structured, version-controlled and useful to developers, testers, product owners and future AI coding agents.
+10. Do not make a speculative design decision where a product-owner decision is required. Record the decision as an open question.
+
+## 15.2 Required specification repository
+
+First inspect whether the repository already has a specification structure or established naming convention. Preserve and improve it rather than creating a competing system.
+
+If no suitable structure exists, propose this structure. During an audit-only pass, report the proposed files and their contents/locations but do not create them until authorised.
+
+```text
+/specs
+  /00-governance
+    spec-process.md
+    glossary.md
+    system-context.md
+    application-inventory.md
+    open-questions.md
+    decisions.md
+  /01-product
+    product-overview.md
+    personas-and-roles.md
+    user-journeys.md
+    feature-inventory.md
+  /02-applications
+    /<application-name>
+      overview.md
+      requirements.md
+      user-flows.md
+      ui-ux-spec.md
+      business-rules.md
+      permissions-and-access.md
+      error-and-edge-cases.md
+      acceptance-criteria.md
+  /03-platform
+    architecture.md
+    api-specification.md
+    data-model.md
+    integrations.md
+    authentication-and-authorization.md
+    security-requirements.md
+    observability-and-operations.md
+    deployment-and-environments.md
+  /04-quality
+    test-strategy.md
+    test-matrix.md
+    non-functional-requirements.md
+    accessibility.md
+    performance.md
+  /05-changes
+    /<change-or-feature-id>
+      proposal.md
+      specification.md
+      implementation-plan.md
+      tasks.md
+      verification.md
+```
+
+Adapt this structure where the repository contains multiple independently deployed applications, APIs, workers or services. Avoid creating empty boilerplate files. If the project uses another SDD tool or format, integrate with it.
+
+## 15.3 Application inventory and specification coverage
+
+For every app and service, identify and document:
+
+- Name, purpose, target users and supported platforms.
+- Main capabilities and feature areas.
+- User roles, permissions and ownership boundaries.
+- Primary user journeys and important alternate flows.
+- Screens, routes, navigation and deep links.
+- Inputs, validation rules, outputs and state transitions.
+- Business rules and calculations.
+- API endpoints and external integrations used.
+- Data entities/documents, relationships, indexes and lifecycle.
+- Authentication, authorisation and session behaviour.
+- Notifications, background work, location, files or device permissions where applicable.
+- Offline, retry, failure and recovery behaviour.
+- Configuration, environment dependencies and deployment model.
+- Accessibility, performance, reliability and security requirements.
+- Existing tests and important untested behaviour.
+
+Create a coverage matrix so no application or major feature area is silently omitted.
+
+## 15.4 Functional requirements
+
+Write requirements as uniquely identified, atomic, testable statements.
+
+Use IDs such as:
+- `APP-SMA-FR-001` — functional requirement for an application.
+- `APP-SMA-BR-001` — business rule.
+- `APP-SMA-SEC-001` — security requirement.
+- `APP-SMA-NFR-001` — non-functional requirement.
+- `APP-SMA-UX-001` — user-experience requirement.
+- `API-AUTH-FR-001` — API/authentication requirement.
+- `DATA-USER-001` — data requirement.
+- `INT-MAPS-001` — integration requirement.
+
+Replace example prefixes with stable, meaningful project/application identifiers.
+
+Each requirement should include:
+- ID and concise title.
+- Requirement statement using “The system shall…” where appropriate.
+- Rationale or user/business outcome.
+- Source and evidence.
+- Classification: verified, documented, inferred or open.
+- Priority: Must, Should, Could or Not in scope.
+- Acceptance criteria.
+- Dependencies and affected applications/components.
+- Related API, data, UI and test references.
+- Status: proposed, approved, implemented, verified or deprecated.
+
+Write acceptance criteria in clear Given/When/Then form where it helps make behaviour testable. Include negative cases and boundary conditions, not only the happy path.
+
+## 15.5 User journeys and UI/UX specifications
+
+For every significant user journey, document:
+
+- Starting point and preconditions.
+- User role and permissions.
+- Steps and expected system responses.
+- Screens, navigation and back behaviour.
+- Loading, empty, success and error states.
+- Validation and recovery behaviour.
+- Offline or interrupted-flow behaviour.
+- Accessibility considerations.
+- Completion criteria and analytics/events only where actually required.
+
+For each screen or significant UI component, document:
+- Purpose and user goal.
+- Entry points and exit/navigation behaviour.
+- Data displayed and its source.
+- Actions available and permission requirements.
+- Field rules and validation.
+- State variations (loading, empty, error, offline, disabled, success).
+- Responsive/platform considerations.
+- Accessibility requirements.
+- Links to screenshots/design assets if they exist.
+
+Do not invent a visual design system. Record the existing design tokens and conventions, and identify inconsistencies or missing design decisions.
+
+## 15.6 API and integration specifications
+
+Document the actual API surface and contracts. For each endpoint include, where applicable:
+
+- Stable operation ID, method and route.
+- Purpose and calling application.
+- Authentication and authorisation requirements.
+- Path/query parameters and validation.
+- Request and response schemas with examples using safe synthetic data.
+- Status codes and error contract.
+- Pagination, sorting and filtering behaviour.
+- Idempotency and concurrency expectations.
+- Rate limits or upload constraints when configured/required.
+- Side effects and data ownership.
+- Related functional/security requirements.
+- Tests that verify the contract.
+
+Use the repository's existing OpenAPI/Swagger definitions as evidence where available. Compare API definitions with implementation and mobile-client usage. Report mismatches, undocumented endpoints, unused contracts and client/server validation differences.
+
+For external integrations, document provider, purpose, data exchanged, authentication method (never secret values), failure modes, retry policy, timeouts, rate limits and environment configuration.
+
+## 15.7 Data and persistence specifications
+
+Document the actual persistence model, respecting the real database and EF Core provider:
+
+- Entity/document name and purpose.
+- Fields, types, nullability, defaults and validation.
+- IDs, relationships/references and ownership.
+- Uniqueness and index requirements.
+- Tenant/user isolation rules.
+- Lifecycle, deletion and retention behaviour where documented.
+- Audit fields and timestamp/time-zone conventions.
+- Concurrency and consistency expectations.
+- Sensitive-data classification and protection requirements.
+- Migration/schema evolution strategy.
+
+For EF Core, distinguish model configuration from provider-specific behaviour. Do not document unsupported relational assumptions for a non-relational provider. Verify generated schema/index behaviour where possible.
+
+Never place real credentials, personal data or production records in specifications or examples.
+
+## 15.8 Non-functional requirements
+
+Capture measurable requirements only when supported by product needs, existing commitments or explicit decisions. Cover:
+
+- Security and privacy.
+- Performance and capacity.
+- Availability and reliability.
+- Scalability.
+- Accessibility and usability.
+- Compatibility (OS, devices, browsers and API versions).
+- Maintainability and supportability.
+- Observability and auditability.
+- Backup, recovery and data durability.
+- Deployment and rollback.
+- Localisation and time-zone behaviour.
+
+If no measurable target exists, record it as “not specified” and raise an open question. Do not invent targets such as response-time SLAs or uptime percentages.
+
+## 15.9 Architecture decisions
+
+Record significant design decisions as Architecture Decision Records (ADRs), for example:
+
+```text
+/specs/00-governance/decisions/ADR-0001-title.md
+```
+
+Each ADR should include:
+- Status: proposed, accepted, superseded or rejected.
+- Context and problem.
+- Decision drivers and constraints.
+- Options considered.
+- Decision and rationale.
+- Consequences and trade-offs.
+- Related requirements and affected applications.
+
+Do not present a recommendation as an accepted decision until it is approved.
+
+## 15.10 Traceability and consistency
+
+Maintain a traceability matrix that links:
+
+| Requirement ID | Application/feature | UI/API/data component | Test ID | Status |
+|---|---|---|---|---|
+
+During audits, check for:
+- Requirements with no implementation.
+- Implementation with no documented requirement or rationale.
+- Requirements with no acceptance tests.
+- Tests that no longer correspond to current requirements.
+- API contracts that disagree with clients or server behaviour.
+- Data models that disagree with business rules.
+- Different apps implementing the same concept inconsistently.
+- Conflicting specifications and undocumented decisions.
+
+Do not force every line of code to have a requirement. Trace business capabilities, security boundaries, critical workflows and externally observable behaviour.
+
+## 15.11 SDD audit workflow
+
+For a full repository audit, use this sequence:
+
+**Stage A — Discover**
+- Inventory every app, service, shared library, integration and data store.
+- Identify existing specifications, diagrams, OpenAPI files, tests and ADRs.
+- Map the main user journeys and technical dependencies.
+
+**Stage B — Reconstruct**
+- Reconstruct current behaviour from implementation and tests.
+- Build the application/feature inventory.
+- Draft functional, business, UI/UX, API, data, security and non-functional specifications.
+- Mark each statement as verified, documented, inferred or open.
+- Do not resolve unknown product decisions by guessing.
+
+**Stage C — Compare**
+- Compare intended/documented requirements with actual implementation.
+- Identify implementation defects, missing requirements, contradictory rules and undocumented behaviour.
+- Link each finding to affected requirement IDs and code locations.
+- Identify cross-app inconsistencies and opportunities for shared standards.
+
+**Stage D — Validate**
+- Identify which requirements can be verified by existing tests.
+- Run safe, relevant tests where authorised and available.
+- Propose missing acceptance, integration, security and regression tests.
+- Record unverified requirements and the evidence needed to verify them.
+
+**Stage E — Report and approve**
+- Deliver the audit findings, proposed specification set, coverage matrix, open questions and prioritised plan.
+- Separate factual reconstruction from proposed future behaviour.
+- Ask for approval of product decisions and proposed specs.
+- Do not implement changes or silently treat inferred requirements as approved.
+
+## 15.12 Change and feature workflow under SDD
+
+For every new feature or material change, follow this workflow:
+
+1. Read the relevant approved specifications and ADRs.
+2. Identify affected applications, APIs, data models, integrations and user journeys.
+3. Create/update the feature proposal and specification.
+4. Record assumptions, dependencies, risks and open questions.
+5. Define acceptance criteria and negative/boundary cases.
+6. Define API and data-contract changes.
+7. Define security, accessibility, performance and operational implications.
+8. Produce a sequenced implementation plan and task list.
+9. Wait for approval if requirements or product decisions are unresolved.
+10. Implement only the approved scope.
+11. Add/update automated tests mapped to requirement IDs.
+12. Run relevant verification and report actual results.
+13. Update specifications, diagrams, API contracts and ADRs to match the approved final behaviour.
+14. Confirm traceability from requirements through implementation to tests.
+
+A feature is not complete merely because the code is written. It is complete when the approved acceptance criteria are implemented, verified, documented and traceable.
+
+## 15.13 Required SDD deliverables for a full audit
+
+Alongside the engineering audit report, deliver or propose:
+
+1. Complete application and service inventory.
+2. Repository/system context and architecture overview.
+3. Feature and capability inventory for every app.
+4. Functional requirements for each app.
+5. Business rules and user journeys.
+6. UI/UX and screen-state specifications.
+7. API and integration specifications.
+8. Data model and persistence specifications.
+9. Authentication, authorisation and security requirements.
+10. Non-functional requirements and explicit unknowns.
+11. Test strategy and requirement-to-test traceability matrix.
+12. Architecture decision register and proposed ADRs where needed.
+13. Open product/technical questions.
+14. Specification coverage and implementation-gap matrix.
+15. Prioritised remediation and specification approval roadmap.
+
+During an audit-only pass, do not create or alter these files unless the user has explicitly authorised specification-file creation. You may provide the proposed structure and full draft contents in the report. If the user explicitly asks you to create specifications as part of the audit, you may create specification documents only; do not modify application source code, configuration, dependencies or database assets without separate approval.
+
+---
+
+# Updated Full Application Audit Prompt — Engineering + Specifications
+
+Use this prompt for each repository. Keep `CLAUDE.md` at the repository root.
+
+> Perform a full engineering audit AND a Specification-Driven Development discovery exercise for this entire repository. Follow `CLAUDE.md`, including its SDD requirements.
+>
+> This project follows Specification-Driven Development. I need an accurate specification set for every application, service and major feature, so future development can be planned and implemented from approved specifications rather than assumptions.
+>
+> **Scope and safety**
+>
+> - Inspect the complete repository, not just the first app or a sample of files.
+> - Do not modify application source code, configuration, dependencies, database schemas or infrastructure.
+> - You are authorised to create specification documents only if I have explicitly asked you to create them. Otherwise, present proposed specifications and file contents for approval first.
+> - Do not run destructive commands or access/change production systems or data.
+> - Do not expose secrets or real personal data.
+> - Do not claim a test or runtime behaviour was verified unless it was actually verified.
+>
+> **Part 1 — Repository and application discovery**
+>
+> Inventory all mobile apps, websites, APIs, services, workers, shared libraries, databases, integrations, tests and deployment assets. Identify actual technology and provider versions. Map dependencies and application boundaries.
+>
+> **Part 2 — Reconstruct specifications**
+>
+> For every app and major capability, reconstruct and document:
+>
+> - Product purpose, users, roles and permissions.
+> - Feature inventory and user journeys.
+> - Functional requirements and business rules.
+> - Screen, navigation and UI/UX specifications.
+> - Loading, empty, success, error, offline and recovery states.
+> - API endpoints, request/response contracts and error behaviour.
+> - Data entities/documents, validation, indexes, ownership and lifecycle.
+> - Authentication, authorisation, security and privacy requirements.
+> - External integrations and failure behaviour.
+> - Non-functional requirements: performance, accessibility, reliability, compatibility, maintainability and observability.
+> - Test and acceptance criteria.
+>
+> Give every requirement a stable unique ID. Mark each item as verified current behaviour, documented requirement, inferred requirement or open question. Never present an inference as an approved product requirement.
+>
+> **Part 3 — Full engineering audit**
+>
+> Audit React Native, web/frontend code where present, C#/.NET APIs, EF Core and the actual persistence provider, SOLID, architecture, security, UI/UX, bugs, testing, performance, reliability, integrations and deployment readiness.
+>
+> Trace important user journeys end to end from UI to API to business logic to persistence and back. Look for real defects, including cross-user access, data leaks, race conditions, incorrect state, broken contracts, null handling, timezone issues, offline failures, duplicate operations and platform differences.
+>
+> **Part 4 — Specification-to-code gap analysis**
+>
+> Compare reconstructed/documented requirements against the implementation and tests. Identify:
+>
+> - Required behaviour missing from the implementation.
+> - Code that conflicts with documented requirements.
+> - Undocumented behaviour and hidden business rules.
+> - Missing or contradictory API/data/UI contracts.
+> - Requirements with no acceptance tests.
+> - Tests that do not reflect current behaviour.
+> - Inconsistent implementations across apps.
+>
+> Link each finding to requirement IDs, tests and exact code locations where possible.
+>
+> **Part 5 — Deliverables**
+>
+> Produce:
+>
+> 1. Executive engineering audit report.
+> 2. Complete repository and application inventory.
+> 3. Architecture and dependency map.
+> 4. Feature inventory for every application.
+> 5. Functional requirements and business rules for every application.
+> 6. User journeys and UI/UX specifications.
+> 7. API and integration specifications.
+> 8. Data and persistence specifications.
+> 9. Security and non-functional requirements.
+> 10. Test strategy and requirement-to-test traceability matrix.
+> 11. Specification-to-implementation gap matrix.
+> 12. Findings with severity, evidence, impact, recommended fix and regression test.
+> 13. Open questions requiring my decision.
+> 14. Prioritised roadmap for specification approval, remediation and future development.
+>
+> Use the specification structure in `CLAUDE.md`, adapting it to this repository's existing conventions. Avoid empty boilerplate and duplicate sources of truth.
+>
+> **Quality rules**
+>
+> Every finding must have evidence and an exact location. Separate confirmed defects from risks needing verification. Every requirement must have a source/classification and testable acceptance criteria. Do not invent business rules, features, targets or product decisions.
+>
+> Finish with:
+> - The 10 most important engineering risks.
+> - The 10 most important specification gaps.
+> - The proposed order in which we should approve specifications and address risks.
+>
+> Stop before changing application code. Wait for my approval before implementation. Approved specifications will become the baseline for subsequent spec-driven development.
