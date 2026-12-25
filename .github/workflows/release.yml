@@ -21,7 +21,12 @@ on:
         default: true
 
 jobs:
+  # Never release code that fails the checks (spec 0015).
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:

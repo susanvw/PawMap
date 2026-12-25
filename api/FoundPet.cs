@@ -47,6 +47,9 @@ public class FoundPet
     /// <summary>SHA-256 of the poster's device id (spec 0013). Null for reports made before that.</summary>
     public string? OwnerDeviceHash { get; set; }
 
+    /// <summary>Random key the app sends with a report, so a resend can't create a duplicate (spec 0015).</summary>
+    public string? SubmissionKey { get; set; }
+
     /// <summary>Optional public contact details (spec 0014).</summary>
     public string? ContactPhone { get; set; }
     public string? ContactEmail { get; set; }
@@ -73,12 +76,15 @@ public record FoundPetResponse(
     string Status,
     DateTimeOffset CreatedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactPhone,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactEmail)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactEmail,
+    // Only set in GET /my-reports, for the poster's own hidden reports (spec 0015).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Hidden = null)
 {
-    public static FoundPetResponse From(FoundPet p)
+    public static FoundPetResponse From(FoundPet p, ListOptions listing)
     {
-        // Contact details stop being shared once the pet is home (spec 0014).
-        var shareContact = p.Status != ReportStatus.Reunited;
+        // Contact details stop being shared once the pet is home (spec 0014) or the report leaves the map (spec 0015).
+        var shareContact = p.Status != ReportStatus.Reunited
+            && p.CreatedAt >= DateTimeOffset.UtcNow.AddDays(-listing.DaysFor(p.Kind));
         return new(p.Id, p.Kind, p.Species, p.PetName, p.PhotoUrl, p.Comment, p.Latitude, p.Longitude,
             p.Status, p.CreatedAt,
             shareContact ? p.ContactPhone : null,

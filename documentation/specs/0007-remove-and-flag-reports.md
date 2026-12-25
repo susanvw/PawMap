@@ -1,6 +1,7 @@
 # 0007: Remove and flag reports
 
 - **Status:** Implemented
+- **Later changes:** [0015](0015-audit-remediation.md) counts different networks instead of devices, and stores only hashes. Telling the operator is OPS-012 in the [backlog](../backlog.md).
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness
@@ -58,6 +59,8 @@ Original questions:
 
 - Is 3 flags the right threshold to auto-hide?
 - Who should get notified of new flags, and how (email, nothing for now)?
+
+> Spec 0015 changed automatic hiding: the 3 flags must come from 3 different networks, and only hashes of device ids are stored.
 
 ## Implementation notes
 

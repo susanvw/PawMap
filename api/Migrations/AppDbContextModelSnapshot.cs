@@ -82,6 +82,10 @@ namespace PawMap.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("SubmissionKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
@@ -92,7 +96,17 @@ namespace PawMap.Api.Migrations
 
                     b.HasIndex("Latitude", "Longitude");
 
-                    b.ToTable("FoundPets");
+                    b.HasIndex("OwnerDeviceHash", "SubmissionKey")
+                        .IsUnique();
+
+                    b.ToTable("FoundPets", t =>
+                        {
+                            t.HasCheckConstraint("CK_FoundPets_Kind", "\"Kind\" IN ('Found', 'Lost')");
+
+                            t.HasCheckConstraint("CK_FoundPets_Species", "\"Species\" IN ('Dog', 'Cat', 'Other')");
+
+                            t.HasCheckConstraint("CK_FoundPets_Status", "\"Status\" IN ('Open', 'Reunited')");
+                        });
                 });
 
             modelBuilder.Entity("ReportFlag", b =>
@@ -106,13 +120,18 @@ namespace PawMap.Api.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceHash")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("DeviceId");
 
                     b.Property<int>("FoundPetId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("NetworkHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -120,10 +139,13 @@ namespace PawMap.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FoundPetId", "DeviceId")
+                    b.HasIndex("FoundPetId", "DeviceHash")
                         .IsUnique();
 
-                    b.ToTable("ReportFlags");
+                    b.ToTable("ReportFlags", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReportFlags_Reason", "\"Reason\" IN ('Spam', 'Inappropriate', 'WrongLocation', 'Other')");
+                        });
                 });
 
             modelBuilder.Entity("ReportFlag", b =>

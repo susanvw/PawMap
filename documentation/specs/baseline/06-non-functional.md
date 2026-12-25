@@ -3,6 +3,8 @@
 - **Status:** Proposed baseline, 2026-12-16. Classification legend in [00-overview](00-overview.md#classification-legend).
 - No measurable targets have been approved. Where none exists the entry says **not specified** and points at an open question. No target here has been invented.
 
+> **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+
 | ID | Area | Requirement | Class | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
 | NFR-001 | Responsiveness | The app shall tolerate a ~1 minute server cold start: 90 s upload timeout, 60 s load timeout, slow message after 5 s. | D·V | 0005 | Implemented |
@@ -12,14 +14,14 @@
 | NFR-005 | Availability | Uptime target. Free Render tier sleeps by decision (0005). | O | 0005 decision | **Not specified** |
 | NFR-006 | Durability | Backup frequency, restore time (RPO/RTO). | O | Neon defaults | **Not specified** (Q-09) |
 | NFR-007 | Data usage | The map shall load only the visible area, debounced 500 ms. | D·V | 0009 | Implemented |
-| NFR-008 | Accessibility | Screen-reader labels and roles, AA contrast, safe areas (spec 0003); touch targets and large text (MOB-UX-004/005). | D·V / I | 0003 | Partly met (UX-001, UX-003, UX-004) |
+| NFR-008 | Accessibility | Screen-reader labels and roles, AA contrast, safe areas (spec 0003); touch targets and large text (MOB-UX-004/005). | D·V / I | 0003 | Partly met (UX-009 to UX-012, TEST-002) |
 | NFR-009 | Compatibility | Minimum iOS and Android versions. | O | Expo SDK 57 defaults apply; not documented | **Not specified** (Q-15) |
 | NFR-010 | Compatibility | Older app builds shall keep working with the API: new fields optional with defaults, list remains a plain array. | D·V | 0009, 0012 | Implemented |
 | NFR-011 | Localisation | English only; no localisation. Dates shown in device locale and time zone. | D·V | 0003 out of scope; `toLocaleString` | Implemented |
-| NFR-012 | Time zones | Server stores and compares UTC; accepts client time stamps with any offset. | D (partial) | BUG-003 | Partly met |
+| NFR-012 | Time zones | Server stores and compares UTC; accepts client time stamps with any offset. | D·V | 0015 AC10 | Implemented |
 | NFR-013 | Maintainability | Every behaviour change starts with a spec; CI on every push. | D·V | specs README, 0011 | Implemented |
-| NFR-014 | Testability | API behaviour covered by integration tests against real Postgres; app behaviour covered by [component / e2e tests]. | D·V (API) / O (app) | `api.Tests`; no app tests | Partly met (TEST-001) |
-| NFR-015 | Observability | Logs, alerts and crash reporting. | O | none | **Not specified** (Q-13) |
+| NFR-014 | Testability | API behaviour covered by integration tests against real Postgres; app behaviour covered by [component / e2e tests]. | D·V (API) / O (app) | `api.Tests`, `app/__tests__` | Partly met (TEST-002, TEST-003) |
+| NFR-015 | Observability | Logs, alerts and crash reporting. | O | none | **Not specified** (Q-13, OPS-015) |
 | NFR-016 | Security | See [04-security-and-privacy](04-security-and-privacy.md). | — | — | — |
 | NFR-017 | Platform parity | Same features on iOS and Android; maps differ by provider. | D·V | 0010 | Implemented (not device-tested) |
 | NFR-018 | Device | Portrait only, light mode only; tablets supported on iOS without a tablet layout. | D·V | `app.json`, 0003 | Implemented |

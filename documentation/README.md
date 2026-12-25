@@ -4,7 +4,9 @@
 - [Specs](specs/README.md): the spec-driven development workflow, the spec template, and every feature spec with its status. Start here before building anything.
 - [Website pages](website/pawmap/): the PawMap privacy policy, support and data deletion pages, to upload to svwdesign.com/pawmap/privacy/, /support/ and /account-deletion/ (each folder's `index.html`).
 - [Store listing](store-listing.md): store text, data-safety and App Privacy answers, and review notes for Google Play and the App Store.
-- [Audit, 2026-12-08](audit-2026-12-08.md): latest audit, with a prioritized list of what's left to build.
+- [Backlog](backlog.md): all outstanding work in priority order, from the 2026-12-25 audit. **Start here to see what's next.**
+- [Audit, 2026-12-16](audit-2026-12-16.md): findings register, with the status of every finding and the open questions.
+- [Audit, 2026-12-08](audit-2026-12-08.md): history; its open items moved to the backlog.
 - [Audit, 2026-11-21](audit-2026-11-21.md): what was left after Milestone 1, with notes on what has since been fixed.
 
 Files that stay where their tools expect them:

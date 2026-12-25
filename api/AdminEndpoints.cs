@@ -27,20 +27,21 @@ public static class AdminEndpoints
             return await next(context);
         });
 
-        admin.MapGet("/found-pets", async (bool? flagged, AppDbContext db) =>
+        admin.MapGet("/found-pets", async (bool? flagged, AppDbContext db, CancellationToken cancellationToken) =>
         {
-            var pets = db.FoundPets.Include(p => p.Flags).AsQueryable();
+            var pets = db.FoundPets.AsNoTracking().Include(p => p.Flags).AsQueryable();
             if (flagged == true)
             {
                 pets = pets.Where(p => p.Flags.Any());
             }
-            var results = await pets.OrderByDescending(p => p.CreatedAt).Take(500).ToListAsync();
+            var results = await pets.OrderByDescending(p => p.CreatedAt).Take(500).ToListAsync(cancellationToken);
             return Results.Ok(results.Select(AdminFoundPetResponse.From));
         });
 
-        admin.MapMethods("/found-pets/{id:int}", ["PATCH"], async (int id, AdminUpdateRequest request, AppDbContext db) =>
+        admin.MapMethods("/found-pets/{id:int}", ["PATCH"], async (
+            int id, AdminUpdateRequest request, AppDbContext db, CancellationToken cancellationToken) =>
         {
-            var foundPet = await db.FoundPets.Include(p => p.Flags).FirstOrDefaultAsync(p => p.Id == id);
+            var foundPet = await db.FoundPets.Include(p => p.Flags).FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
             if (foundPet is null) return Results.NotFound();
 
             if (request.Hidden is { } hidden)
@@ -49,18 +50,17 @@ public static class AdminEndpoints
                 // Reviewing resets the auto-hide count: only flags after now count again.
                 foundPet.ReviewedAt = DateTimeOffset.UtcNow;
             }
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             return Results.Ok(AdminFoundPetResponse.From(foundPet));
         });
 
-        admin.MapDelete("/found-pets/{id:int}", async (int id, AppDbContext db, IPhotoStorage photoStorage) =>
+        admin.MapDelete("/found-pets/{id:int}", async (
+            int id, AppDbContext db, IPhotoStorage photoStorage, CancellationToken cancellationToken) =>
         {
-            var foundPet = await db.FoundPets.FindAsync(id);
+            var foundPet = await db.FoundPets.FindAsync([id], cancellationToken);
             if (foundPet is null) return Results.NotFound();
 
-            await photoStorage.DeleteAsync(foundPet.PhotoUrl, foundPet.PhotoPublicId);
-            db.FoundPets.Remove(foundPet);
-            await db.SaveChangesAsync();
+            await ReportRemoval.DeleteAsync(db, photoStorage, foundPet, cancellationToken);
             return Results.NoContent();
         });
     }

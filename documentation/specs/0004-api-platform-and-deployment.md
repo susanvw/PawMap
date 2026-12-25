@@ -1,6 +1,7 @@
 # 0004: API platform, configuration and deployment
 
 - **Status:** Implemented in code; first production deploy not yet done
+- **Later changes:** since [0015](0015-audit-remediation.md), production needs `CLOUDINARY_URL` and `NETWORK_HASH_KEY` to start. Still not deployed on 2026-12-25 (OPS-006 in the [backlog](../backlog.md)).
 - **Author / date:** Written after the fact, 2026-12-08, from the existing code
 - **Approved by / date:** Susan (database choice 2026-11-21; PR #6 merged 2026-11-22)
 - **Milestone:** 1

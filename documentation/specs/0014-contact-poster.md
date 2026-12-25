@@ -1,6 +1,7 @@
 # 0014: Contact the person who posted
 
 - **Status:** Implemented
+- **Later changes:** since [0015](0015-audit-remediation.md), contact details are also not returned once a report leaves the map (criterion 6). Bulk reading is SEC-008 in the [backlog](../backlog.md).
 - **Author / date:** Claude, 2026-12-11
 - **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)

@@ -1,6 +1,7 @@
 # 0010: Native maps
 
 - **Status:** Implemented (needs the Google Maps key before an Android build)
+- **Later changes:** markers now differ by kind, in colour ([0012](0012-lost-pet-reports.md)) and symbol ([0015](0015-audit-remediation.md)), which replaces criterion 4. The Android key is still missing (OPS-010 in the [backlog](../backlog.md)).
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 (chose native maps over Stadia and MapTiler)
 - **Milestone:** Launch readiness

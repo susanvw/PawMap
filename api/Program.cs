@@ -18,12 +18,25 @@ builder.Services.AddSingleton<IPhotoStorage>(
         ? new CloudinaryPhotoStorage(cloudinaryUrl)
         : new LocalPhotoStorage());
 
-builder.Services.Configure<ModerationOptions>(builder.Configuration.GetSection("Moderation"));
-builder.Services.Configure<ListOptions>(builder.Configuration.GetSection("FoundPetsList"));
+builder.Services.AddOptions<ModerationOptions>().BindConfiguration("Moderation")
+    .Validate(o => o.AutoHideFlagCount > 0, "Moderation:AutoHideFlagCount must be at least 1.").ValidateOnStart();
+builder.Services.AddOptions<ListOptions>().BindConfiguration("FoundPetsList")
+    .Validate(o => o is { MaxResults: > 0, DefaultDays: > 0, LostDefaultDays: > 0 },
+        "FoundPetsList values must be at least 1.").ValidateOnStart();
+builder.Services.AddOptions<RetentionOptions>().BindConfiguration("Retention")
+    .Validate(o => o.DaysAfterListing >= 0, "Retention:DaysAfterListing must not be negative.").ValidateOnStart();
 builder.Services.AddPawMapRateLimiting(builder.Configuration);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddSingleton<NetworkHasher>();
+builder.Services.AddHostedService<RetentionService>();
+
+// Unhandled errors return a problem+json body with a trace id and no internal details (spec 0015).
+builder.Services.AddProblemDetails();
+
+StartupChecks.Validate(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -33,6 +46,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseForwardedHeaders();
+app.UseExceptionHandler();
 app.UseRateLimiter();
 app.UseStaticFiles();
 

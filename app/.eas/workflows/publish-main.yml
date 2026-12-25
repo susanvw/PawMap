@@ -1,0 +1,63 @@
+# Spec 0011: every push to main that changes app/ ships to TestFlight and Play internal testing.
+# Started by Expo's GitHub App, not GitHub Actions. By hand, from app/:
+#   npx eas-cli workflow:run .eas/workflows/publish-main.yml
+name: Publish to mobile testing
+
+on:
+  push:
+    branches:
+      - main
+    # Paths are from the repository root.
+    paths:
+      - 'app/**'
+
+jobs:
+  verify_app:
+    name: Typecheck and test the app
+    steps:
+      - uses: eas/checkout
+      # The checkout is the whole repository when started by a push, but can be app/ itself when started by hand.
+      - name: Install dependencies
+        run: |
+          if [ -f app/package.json ]; then cd app; fi
+          npm ci
+      - name: Typecheck
+        run: |
+          if [ -f app/package.json ]; then cd app; fi
+          npm run typecheck
+      - name: Tests
+        run: |
+          if [ -f app/package.json ]; then cd app; fi
+          npm test
+
+  build_ios:
+    name: Build iOS
+    needs: [verify_app]
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  publish_ios:
+    name: Upload iOS build to TestFlight
+    needs: [build_ios]
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
+
+  build_android:
+    name: Build Android
+    needs: [verify_app]
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  publish_play_internal:
+    name: Upload to Google Play internal testing (draft)
+    needs: [build_android]
+    type: submit
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production

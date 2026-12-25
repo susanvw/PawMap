@@ -50,6 +50,8 @@ Original questions:
 - Is 30 days the right default window?
 - Should the response shape change to an object (`{ items, truncated }`), which would need an app update, or keep returning a plain array plus a header?
 
+> Spec 0015 changed criterion 6: `minLng` greater than `maxLng` is now a box across the 180° meridian, not an error.
+
 ## Implementation notes
 
 Implemented 2026-12-08.

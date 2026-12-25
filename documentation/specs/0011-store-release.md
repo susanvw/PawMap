@@ -1,6 +1,7 @@
 # 0011: Store release and CI
 
 - **Status:** Implemented
+- **Later changes:** on 2026-12-25 the website pages were not published (OPS-005) and no Android build had reached Play (OPS-011). See the [backlog](../backlog.md).
 - **Author / date:** Claude, 2026-12-11
 - **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** Launch readiness
@@ -11,7 +12,7 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ## User stories
 
-- As Susan, I want a new store build by tagging a commit, so that I don't have to run anything myself.
+- As Susan, I want every push to `main` that changes the app to reach TestFlight and Play internal testing, so that I don't have to run anything myself (changed 2026-12-23; tagging a commit still works).
 - As a store reviewer or user, I want to read what PawMap does with my photo and location before I install it.
 - As Susan, I want every push to `main` checked automatically, so that a broken commit is caught early.
 
@@ -23,6 +24,7 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 4. `eas.json` has a `production` submit profile: Android to the **internal** testing track as a draft release, iOS to TestFlight using the App Store Connect app id.
 5. A GitHub Actions workflow `ci.yml` runs on every push to `main`: builds the API and runs `api.Tests` against a Postgres service container, and runs `npm ci` and `tsc --noEmit` for the app.
 6. A GitHub Actions workflow `release.yml` runs when a tag matching `release-*` is pushed: it runs `eas build --platform all --profile production --non-interactive --auto-submit` using the `EXPO_TOKEN` repository secret. It can also be started by hand from the Actions tab.
+   Added 2026-12-23 at Susan's request, matching Spellbound: an EAS workflow, `app/.eas/workflows/publish-main.yml`, runs on every push to `main` that changes `app/**`. It type-checks the app, then builds both platforms with the `production` profile and submits them as in criterion 4. A failed type check stops both builds, and one platform failing does not stop the other. A push that doesn't touch `app/` starts no build.
 7. `documentation/store-listing.md` has the listing text (name, short and full description, keywords, category), the data-safety / App Privacy answers, and the review notes for both stores.
 8. The README explains the release steps, including which secrets and accounts are needed.
 
@@ -60,6 +62,7 @@ Implemented 2026-12-14.
 - The privacy, support and data deletion pages are static HTML in `documentation/website/pawmap/<page>/index.html`, for svwdesign.com/pawmap/privacy/, /support/ and /account-deletion/. PawMap has no accounts, so the deletion page explains deleting reports in My reports or by email (for the Play data-safety deletion URL). They contain a `[contact email]` placeholder for Susan to fill in when uploading. (A first version served the policy from the API at `/privacy`; Susan asked for her website instead.)
 - App: "Help" and "Privacy" links at the bottom of the report screen and in the map's details sheet.
 - `app.json`: photo library usage string, `ITSAppUsesNonExemptEncryption: false`. Versions were already remote with `autoIncrement`.
-- `eas.json`: `submit.production.android` goes to the `internal` track as a `draft`; `submit.production.ios.ascAppId` still needs the App Store Connect app id.
+- `eas.json`: `submit.production.android` goes to the `internal` track as a `draft`; `submit.production.ios.ascAppId` is the App Store Connect app id (added 2026-12-23).
 - `.github/workflows/ci.yml` (API tests against a Postgres service, `tsc --noEmit`) and `.github/workflows/release.yml` (tag `release-*` or manual run; Android and iOS build as separate jobs so one can fail without stopping the other; optional ASC API key secrets).
+- 2026-12-23: added `publish-main.yml` and `submit.production.ios.ascAppId`. The workflow has not run yet: the repository must be connected in the Expo project's GitHub settings (base directory `app`). Android submission failed on 2026-12-15 and 2026-12-22 because Google Play could not find the app; the first bundle must be uploaded by hand in Play Console.
 - Store text and privacy answers: `documentation/store-listing.md`. README has the release steps.

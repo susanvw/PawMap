@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
+import { useAnnounce } from './announce';
 import { apiFetch, apiFetchWithRetry, LOAD_TIMEOUT_MS } from './api';
+import { boundsQuery, regionBounds, type Bounds } from './bounds';
 import { photoUri, PRIVACY_URL, SUPPORT_URL } from './config';
 import { getDeviceId } from './deviceId';
 import { describeError } from './errors';
@@ -12,12 +14,14 @@ import {
   isOwnReport,
   loadMyReports,
   onOwnReportsChanged,
+  onReportRemoved,
+  ownReportsLoaded,
   reportTitle,
   type Report,
   type ReportKind,
   type Species,
 } from './reports';
-import { colors } from './theme';
+import { colors, MIN_TOUCH } from './theme';
 
 type FoundPet = Report;
 type KindFilter = 'All' | ReportKind;
@@ -34,8 +38,6 @@ const SPECIES_FILTERS: { key: SpeciesFilter; label: string }[] = [
   { key: 'Cat', label: 'Cats' },
   { key: 'Other', label: 'Other' },
 ];
-
-type Bounds = { minLat: number; minLng: number; maxLat: number; maxLng: number };
 
 // About a neighbourhood: a few kilometres across.
 const CLOSE_DELTA = 0.05;
@@ -59,29 +61,14 @@ function timeAgo(iso: string) {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-function regionBounds(r: Region): Bounds {
-  return {
-    minLat: r.latitude - r.latitudeDelta / 2,
-    maxLat: r.latitude + r.latitudeDelta / 2,
-    minLng: r.longitude - r.longitudeDelta / 2,
-    maxLng: r.longitude + r.longitudeDelta / 2,
-  };
-}
-
-function boundsQuery(b: Bounds) {
-  // A zoomed-out map can reach past ±180 / ±90; the API only accepts real coordinates.
-  const params = {
-    minLat: clamp(b.minLat, -90, 90),
-    minLng: clamp(b.minLng, -180, 180),
-    maxLat: clamp(b.maxLat, -90, 90),
-    maxLng: clamp(b.maxLng, -180, 180),
-  };
-  return Object.entries(params)
-    .map(([k, v]) => `${k}=${v.toFixed(5)}`)
-    .join('&');
-}
+// Lost and found pins differ in symbol as well as colour (spec 0015). The tip marks the spot:
+// Google Maps uses the anchor, Apple Maps the offset from the image's centre.
+const PINS = {
+  Lost: require('./assets/pin-lost.png'),
+  Found: require('./assets/pin-found.png'),
+};
+const PIN_ANCHOR = { x: 0.5, y: 1 };
+const PIN_OFFSET = { x: 0, y: -21 };
 
 export default function MapScreen({ active }: { active: boolean }) {
   const insets = useSafeAreaInsets();
@@ -107,10 +94,11 @@ export default function MapScreen({ active }: { active: boolean }) {
   const centred = useRef(false);
 
   const recenter = useCallback((latitude: number, longitude: number) => {
-    map.current?.animateToRegion(
-      { latitude, longitude, latitudeDelta: CLOSE_DELTA, longitudeDelta: CLOSE_DELTA },
-      500,
-    );
+    const region = { latitude, longitude, latitudeDelta: CLOSE_DELTA, longitudeDelta: CLOSE_DELTA };
+    // Jump instead of flying there when the phone is set to reduce motion (spec 0015).
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduceMotion) => map.current?.animateToRegion(region, reduceMotion ? 0 : 500));
   }, []);
 
   const loadPets = useCallback(async () => {
@@ -193,16 +181,21 @@ export default function MapScreen({ active }: { active: boolean }) {
     loadPets();
   }, [kindFilter, speciesFilter, loadPets]);
 
-  async function ownerAction(action: 'reunited' | 'delete', pet: FoundPet) {
-    if (await confirmOwnerAction(action, pet)) {
-      setSelectedPet(null);
-      setPets((current) => current.filter((p) => p.id !== pet.id));
-    }
-  }
+  // Marked reunited or deleted, here or in My reports: take the pin away at once.
+  useEffect(
+    () =>
+      onReportRemoved((id) => {
+        setPets((current) => current.filter((p) => p.id !== id));
+        setSelectedPet((current) => (current?.id === id ? null : current));
+      }),
+    [],
+  );
 
   // Refresh whenever the tab is shown so new reports appear.
   useEffect(() => {
     if (active && loadedOnce) loadPets();
+    // Try again if the first attempt to find our own reports failed (spec 0015).
+    if (active && loadedOnce && !ownReportsLoaded()) loadMyReports().catch(() => {});
     // Only when the tab becomes active, not on every load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -214,6 +207,16 @@ export default function MapScreen({ active }: { active: boolean }) {
   }, [selectedPet]);
 
   const firstLoadFailed = error && !loadedOnce;
+
+  let banner: string | null = null;
+  if (loading) banner = slow ? 'Connecting to PawMap… this can take up to a minute.' : 'Loading reports…';
+  else if (error) banner = 'Couldn’t refresh — showing the last loaded reports.';
+  else if (loadedOnce && pets.length === 0) banner = 'No matching pets reported here recently.';
+  else if (truncated) banner = `Showing the newest ${pets.length} reports. Zoom in to see more.`;
+
+  // "Loading reports…" comes up on every pan, so only the messages that say something new are read out.
+  const spoken = firstLoadFailed ? 'Couldn’t load the map' : loading && !slow ? null : banner;
+  useAnnounce(active ? spoken : null);
 
   return (
     <View style={styles.container}>
@@ -232,7 +235,9 @@ export default function MapScreen({ active }: { active: boolean }) {
           <Marker
             key={pet.id}
             coordinate={{ latitude: pet.latitude, longitude: pet.longitude }}
-            pinColor={pet.kind === 'Lost' ? colors.lost : colors.primary}
+            image={PINS[pet.kind]}
+            anchor={PIN_ANCHOR}
+            centerOffset={PIN_OFFSET}
             onPress={() => setSelectedPet(pet)}
             accessibilityLabel={`${reportTitle(pet)}, reported ${timeAgo(pet.createdAt).toLowerCase()}`}
             tracksViewChanges={false}
@@ -256,35 +261,14 @@ export default function MapScreen({ active }: { active: boolean }) {
       )}
 
       {!firstLoadFailed && (
-        <View style={[styles.filterArea, { top: insets.top + 8 }]}>
+        <View style={[styles.filterArea, { top: insets.top + 8 }]} pointerEvents="box-none">
           <FilterRow options={KIND_FILTERS} value={kindFilter} onChange={setKindFilter} label="Show" />
           <FilterRow options={SPECIES_FILTERS} value={speciesFilter} onChange={setSpeciesFilter} label="Species" />
-        </View>
-      )}
-
-      {!firstLoadFailed && (
-        <View style={[styles.bannerArea, { top: insets.top + 96 }]} pointerEvents="none">
-          {loading && (
-            <View style={styles.banner} accessibilityLiveRegion="polite">
-              <ActivityIndicator size="small" color={colors.onPrimary} />
-              <Text style={styles.bannerText}>
-                {slow ? 'Connecting to PawMap… this can take up to a minute.' : 'Loading reports…'}
-              </Text>
-            </View>
-          )}
-          {!loading && error && (
-            <View style={styles.banner} accessibilityLiveRegion="polite">
-              <Text style={styles.bannerText}>Couldn’t refresh — showing the last loaded reports.</Text>
-            </View>
-          )}
-          {!loading && !error && loadedOnce && pets.length === 0 && (
-            <View style={styles.banner}>
-              <Text style={styles.bannerText}>No matching pets reported here recently.</Text>
-            </View>
-          )}
-          {!loading && !error && truncated && (
-            <View style={styles.banner}>
-              <Text style={styles.bannerText}>Showing the newest {pets.length} reports. Zoom in to see more.</Text>
+          {/* Under the chips, so it moves down when large text makes them wrap (spec 0015). */}
+          {banner && (
+            <View style={styles.banner} accessibilityLiveRegion="polite" pointerEvents="none">
+              {loading && <ActivityIndicator size="small" color={colors.onPrimary} />}
+              <Text style={styles.bannerText}>{banner}</Text>
             </View>
           )}
         </View>
@@ -316,7 +300,7 @@ export default function MapScreen({ active }: { active: boolean }) {
               </Text>
               <Pressable
                 onPress={() => setSelectedPet(null)}
-                hitSlop={12}
+                style={styles.touch}
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
@@ -344,10 +328,10 @@ export default function MapScreen({ active }: { active: boolean }) {
             {isOwnReport(selectedPet.id) ? (
               <View style={styles.ownerRow}>
                 <Text style={styles.detailsTimestamp}>You posted this report.</Text>
-                <Pressable onPress={() => ownerAction('reunited', selectedPet)} accessibilityRole="button" hitSlop={8}>
+                <Pressable onPress={() => confirmOwnerAction('reunited', selectedPet)} accessibilityRole="button" style={styles.touch}>
                   <Text style={styles.link}>Mark reunited</Text>
                 </Pressable>
-                <Pressable onPress={() => ownerAction('delete', selectedPet)} accessibilityRole="button" hitSlop={8}>
+                <Pressable onPress={() => confirmOwnerAction('delete', selectedPet)} accessibilityRole="button" style={styles.touch}>
                   <Text style={[styles.link, styles.deleteText]}>Delete</Text>
                 </Pressable>
               </View>
@@ -355,10 +339,10 @@ export default function MapScreen({ active }: { active: boolean }) {
               <ReportProblem petId={selectedPet.id} />
             )}
             <View style={styles.ownerRow}>
-              <Pressable onPress={() => Linking.openURL(SUPPORT_URL)} accessibilityRole="link" hitSlop={8}>
+              <Pressable onPress={() => Linking.openURL(SUPPORT_URL)} accessibilityRole="link" style={styles.touch}>
                 <Text style={styles.privacyLink}>Help</Text>
               </Pressable>
-              <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" hitSlop={8}>
+              <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={styles.touch}>
                 <Text style={styles.privacyLink}>Privacy</Text>
               </Pressable>
             </View>
@@ -399,7 +383,7 @@ function FilterRow<T extends string>({
             onPress={() => onChange(o.key)}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
-            hitSlop={4}
+            hitSlop={{ top: 4, bottom: 4 }}
           >
             <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{o.label}</Text>
           </Pressable>
@@ -407,6 +391,14 @@ function FilterRow<T extends string>({
       })}
     </View>
   );
+}
+
+async function openContact(label: string, url: string) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert(`Can’t ${label.toLowerCase()} from this device`, 'There’s no app set up for that here.');
+  }
 }
 
 /** Call, text or email the person who posted (spec 0014). */
@@ -437,7 +429,7 @@ function ContactButtons({ pet }: { pet: FoundPet }) {
         <Pressable
           key={b.label}
           style={styles.contactButton}
-          onPress={() => Linking.openURL(b.url).catch(() => {})}
+          onPress={() => openContact(b.label, b.url)}
           accessibilityRole="button"
           accessibilityLabel={`${b.label} the person who posted`}
         >
@@ -452,6 +444,8 @@ function ContactButtons({ pet }: { pet: FoundPet }) {
 function ReportProblem({ petId }: { petId: number }) {
   const [state, setState] = useState<'idle' | 'choosing' | 'sending' | 'sent'>('idle');
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  useAnnounce(state === 'sent' ? 'Thanks for letting us know. We’ll review this report.' : errorText);
 
   useEffect(() => {
     setState('idle');
@@ -473,7 +467,7 @@ function ReportProblem({ petId }: { petId: number }) {
       );
       setState('sent');
     } catch (error) {
-      setErrorText(describeError(error).body);
+      setErrorText(describeError(error, 'flag').body);
       setState('choosing');
     }
   }
@@ -488,14 +482,14 @@ function ReportProblem({ petId }: { petId: number }) {
 
   if (state === 'idle') {
     return (
-      <Pressable onPress={() => setState('choosing')} accessibilityRole="button" hitSlop={8}>
+      <Pressable onPress={() => setState('choosing')} accessibilityRole="button" style={styles.touch}>
         <Text style={styles.link}>Report a problem</Text>
       </Pressable>
     );
   }
 
   return (
-    <View style={styles.flagBox} accessibilityRole="radiogroup">
+    <View style={styles.flagBox}>
       <Text style={styles.flagTitle}>What’s wrong with this report?</Text>
       {FLAG_REASONS.map((r) => (
         <Pressable
@@ -511,7 +505,7 @@ function ReportProblem({ petId }: { petId: number }) {
       ))}
       {state === 'sending' && <ActivityIndicator />}
       {errorText && <Text style={styles.flagError}>{errorText}</Text>}
-      <Pressable onPress={() => setState('idle')} accessibilityRole="button" hitSlop={8}>
+      <Pressable onPress={() => setState('idle')} accessibilityRole="button" style={styles.touch}>
         <Text style={styles.link}>Cancel</Text>
       </Pressable>
     </View>
@@ -523,17 +517,21 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    gap: 6,
+    gap: 8,
   },
   filterRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   chip: {
+    minHeight: 40,
+    minWidth: MIN_TOUCH,
+    justifyContent: 'center',
+    alignItems: 'center',
     paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: 20,
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
@@ -585,18 +583,20 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textDecorationLine: 'underline',
   },
-  bannerArea: {
-    position: 'absolute',
-    alignSelf: 'center',
+  touch: {
+    minHeight: MIN_TOUCH,
+    minWidth: MIN_TOUCH,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
+    alignSelf: 'flex-start',
   },
   locateButton: {
     position: 'absolute',
     right: 16,
     backgroundColor: colors.background,
-    borderRadius: 22,
+    borderRadius: 24,
+    minHeight: MIN_TOUCH,
+    justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 16,
     shadowColor: '#000',
@@ -619,7 +619,8 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     borderRadius: 10,
-    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   flagTitle: {
     fontSize: 16,
@@ -627,6 +628,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   flagOption: {
+    minHeight: MIN_TOUCH,
+    justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 8,
@@ -676,6 +679,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   banner: {
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -685,6 +689,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   bannerText: {
+    flexShrink: 1,
     color: colors.onPrimary,
     fontSize: 14,
   },

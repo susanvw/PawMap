@@ -31,6 +31,8 @@ public sealed class PawMapFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.UseSetting("CLOUDINARY_URL", "");
+        // Tests call the retention service themselves.
+        builder.UseSetting("Retention:Enabled", "false");
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);
@@ -59,14 +61,25 @@ public class FakePhotoStorage : IPhotoStorage
 {
     public ConcurrentBag<string> Deleted { get; } = [];
 
-    public Task<StoredPhoto> SaveAsync(IFormFile photo, string extension)
+    public ConcurrentBag<string> Saved { get; } = [];
+
+    /// <summary>Set to make deletes fail, like a Cloudinary outage.</summary>
+    public bool FailDeletes { get; set; }
+
+    /// <summary>Runs during each save, to change things between the upload and the insert.</summary>
+    public Func<Task>? OnSave { get; set; }
+
+    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension, CancellationToken cancellationToken)
     {
+        if (OnSave is not null) await OnSave();
         var id = $"test/{Guid.NewGuid()}";
-        return Task.FromResult(new StoredPhoto($"https://photos.example/{id}{extension}", id));
+        Saved.Add(id);
+        return new StoredPhoto($"https://photos.example/{id}{extension}", id);
     }
 
     public Task DeleteAsync(string url, string? publicId)
     {
+        if (FailDeletes) throw new InvalidOperationException("Photo storage is down: secret-detail");
         Deleted.Add(publicId ?? url);
         return Task.CompletedTask;
     }

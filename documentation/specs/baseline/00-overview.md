@@ -4,6 +4,8 @@
 - **Reconstructed:** 2026-12-16 by Claude, from `main` at `aff62cd` (code, tests, configuration, specs 0001–0014, website pages and store listing)
 - **Companion audit:** [audit-2026-12-16](../../audit-2026-12-16.md)
 
+> **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+
 ## How this baseline fits the existing spec process
 
 PawMap already has a spec-driven workflow ([specs README](../README.md)): every change is a numbered feature spec (`NNNN-*.md`) that is drafted, approved and implemented. Those feature specs are **change records**. Each one describes a delta, and several have been partly superseded (0002 by 0009/0010, 0008 by 0010, the `Status` values of 0001 by 0013).
@@ -12,7 +14,7 @@ This baseline is the **consolidated current-state specification**: what the whol
 
 1. New work still starts as a numbered feature spec.
 2. When a feature spec is implemented, the affected baseline files are updated in the same commit, and the feature spec's requirement IDs are added to the traceability matrix.
-3. If the baseline and a feature spec disagree, the later approved document wins, and the disagreement is logged in [08-open-questions-and-decisions](08-open-questions-and-decisions.md).
+3. If the baseline and a feature spec disagree, the later approved document wins, and the disagreement is logged in the [findings register](../../audit-2026-12-16.md).
 
 ### Files
 
@@ -25,8 +27,7 @@ This baseline is the **consolidated current-state specification**: what the whol
 | [04-security-and-privacy.md](04-security-and-privacy.md) | Identity model, authorisation, threat model, security and privacy requirements, published privacy statements |
 | [05-platform-and-operations.md](05-platform-and-operations.md) | Integrations, configuration, environments, deployment, CI/CD, observability |
 | [06-non-functional.md](06-non-functional.md) | Performance, reliability, accessibility, compatibility, maintainability (with explicit unknowns) |
-| [07-test-and-traceability.md](07-test-and-traceability.md) | Test inventory, requirement-to-test matrix, specification-to-code gap matrix |
-| [08-open-questions-and-decisions.md](08-open-questions-and-decisions.md) | Decision register, proposed ADRs, open questions for Susan |
+| [Findings register](../../audit-2026-12-16.md) | Findings with status and tests, decisions and open questions (the planned files 07 and 08 were never written) |
 
 ### Classification legend
 
@@ -124,7 +125,7 @@ flowchart LR
 
 | ID | Component | Path | Technology (verified versions) | Purpose | Deployed to |
 | --- | --- | --- | --- | --- | --- |
-| C1 | Mobile app | `app/` | Expo `~57.0.11`, React Native `0.86.2`, React `19.2.3`, TypeScript `~6.0.3` (strict), `react-native-maps 1.27.2`, `expo-image-picker`, `expo-location`, `expo-secure-store` `~57` | The only client | iOS (TestFlight), Android (Play internal) via EAS |
+| C1 | Mobile app | `app/` | Expo `~57.0.34`, React Native `0.86.3`, React `19.2.3`, TypeScript `~6.0.3` (strict), `react-native-maps 1.27.2`, `expo-image-picker`, `expo-location`, `expo-secure-store` `~57` | The only client | iOS (TestFlight), Android (Play internal) via EAS |
 | C2 | API | `api/` | .NET `net10.0` Minimal API, EF Core 10 (`Microsoft.EntityFrameworkCore.Design 10.0.10`), `Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4` (relational), `CloudinaryDotNet 1.29.3` | All server behaviour | Render, Docker (`api/Dockerfile`) |
 | C3 | API tests | `api.Tests/` | xUnit 2.x, `Microsoft.AspNetCore.Mvc.Testing 10.0.*`, real Postgres per test | Integration tests | CI only |
 | C4 | Database | `api/Migrations/` | PostgreSQL (Neon in production, `postgres:17` locally and in CI) | Reports and flags | Neon |
@@ -133,23 +134,23 @@ flowchart LR
 | C7 | CI/CD | `.github/workflows/`, `render.yaml`, `app/eas.json` | GitHub Actions, Render Blueprint, EAS Build/Submit | Build, test, release | GitHub, Render, Expo |
 | C8 | Local dev infra | `docker-compose.yml` | `postgres:17` on port 5433 | Local database | Developer machine |
 
-There are no shared libraries, background workers, queues, schedulers, push notifications or web frontends. The API has no OpenAPI/Swagger document.
+The API runs one background job, the daily deletion of old reports (`RetentionService.cs`). There are no shared libraries, queues, schedulers, push notifications or web frontends. The API has no OpenAPI/Swagger document.
 
 ## Feature inventory
 
 | Feature | Feature spec(s) | Mobile reqs | API reqs | Data | Status |
 | --- | --- | --- | --- | --- | --- |
-| F1 Report a found pet | 0001, 0005, 0006, 0012 | MOB-FR-001–014 | API-FR-001–012 | DATA-001 | Implemented; defect BUG-001 (stale location) |
-| F2 Report a lost pet | 0012 | MOB-FR-015–019 | API-FR-001–012 | DATA-001 | Implemented; UX-001 (pin icon) |
+| F1 Report a found pet | 0001, 0005, 0006, 0012 | MOB-FR-001–014 | API-FR-001–012 | DATA-001 | Implemented; BUG-007 (accuracy) open |
+| F2 Report a lost pet | 0012 | MOB-FR-015–019 | API-FR-001–012 | DATA-001 | Implemented; UX-008 (pin not confirmed) open |
 | F3 Contact details | 0014 | MOB-FR-020–023 | API-FR-030–032 | DATA-001 | Implemented |
 | F4 Map of reports | 0002, 0009, 0010, 0012 | MOB-FR-030–045 | API-FR-013–022 | DATA-004 | Implemented |
-| F5 Flag a report / moderation | 0007 | MOB-FR-050–053 | API-FR-040–046, API-FR-060–066 | DATA-002 | Implemented; SEC-001, SEC-002 |
-| F6 Manage own reports | 0013 | MOB-FR-060–067 | API-FR-050–056 | DATA-001 | Implemented; BUG-002 |
+| F5 Flag a report / moderation | 0007 | MOB-FR-050–053 | API-FR-040–046, API-FR-060–066 | DATA-002 | Implemented; OPS-012 (operator alert) open |
+| F6 Manage own reports | 0013 | MOB-FR-060–067 | API-FR-050–056 | DATA-001 | Implemented |
 | F7 Slow or sleeping server | 0005 | MOB-FR-070–076 | API-FR-070 | — | Implemented |
 | F8 Abuse limits | 0006 | MOB-FR-074 | API-FR-080–086 | — | Implemented; client IP unverified |
 | F9 App shell and accessibility | 0003 | MOB-UX-*, MOB-A11Y-* | — | — | Implemented |
-| F10 Store release, legal pages, CI | 0011 | MOB-FR-080–081 | — | — | Implemented; placeholders remain |
-| F11 Platform and deployment | 0004, 0010 | — | — | — | Implemented; production deploy not verified |
+| F10 Store release, legal pages, CI | 0011 | MOB-FR-080–081 | — | — | Implemented; pages not published (OPS-005) |
+| F11 Platform and deployment | 0004, 0010 | — | — | — | Implemented; **not deployed** (OPS-006) |
 
 ## Glossary
 
@@ -170,17 +171,17 @@ There are no shared libraries, background workers, queues, schedulers, push noti
 
 | Area | Mobile | API | Data | Security | Ops | NFR | Tests | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F1 Found report | ✔ | ✔ | ✔ | ✔ | — | ✔ | API only | No app tests |
+| F1 Found report | ✔ | ✔ | ✔ | ✔ | — | ✔ | API and app | |
 | F2 Lost report | ✔ | ✔ | ✔ | ✔ | — | ✔ | API only | |
-| F3 Contact | ✔ | ✔ | ✔ | ✔ | — | — | API only | Retention open (Q-02) |
+| F3 Contact | ✔ | ✔ | ✔ | ✔ | — | — | API only | Retention: 0015 |
 | F4 Map | ✔ | ✔ | ✔ | ✔ | — | ✔ | API only | |
-| F5 Moderation | ✔ | ✔ | ✔ | ✔ | ✔ | — | API only | Abuse model open (Q-03) |
+| F5 Moderation | ✔ | ✔ | ✔ | ✔ | ✔ | — | API only | Abuse model: 0015 |
 | F6 Own reports | ✔ | ✔ | ✔ | ✔ | — | — | API only | |
-| F7 Slow server | ✔ | ✔ | — | — | ✔ | ✔ | None | Client-only behaviour, untested |
+| F7 Slow server | ✔ | ✔ | — | — | ✔ | ✔ | None | Retry tested in the app |
 | F8 Rate limits | ✔ | ✔ | — | ✔ | ✔ | — | API only | Proxy IP unverified |
 | F9 Shell / a11y | ✔ | — | — | — | — | ✔ | None | |
 | F10 Release / legal | ✔ | — | — | ✔ | ✔ | — | None | |
 | F11 Platform | — | ✔ | ✔ | ✔ | ✔ | ✔ | Partial | |
 | Admin | — | ✔ | ✔ | ✔ | ✔ | — | API only | No admin UI (by decision) |
 
-Nothing in the repository is outside this matrix. Not specified anywhere and recorded as open: data retention and purge, backups and restore, monitoring and alerting, target markets and localisation, minimum OS versions, performance targets.
+Nothing in the repository is outside this matrix. Not specified anywhere and recorded as open: backups and restore, monitoring and alerting, target markets and localisation, minimum OS versions, performance targets.

@@ -1,6 +1,7 @@
 # 0001: Report a found pet
 
 - **Status:** Implemented
+- **Later changes:** [0013](0013-manage-own-reports.md) replaced the `Found` status with `Open` and `Reunited`. [0015](0015-audit-remediation.md) checks photos by content instead of content type, and limits the age of the position.
 - **Author / date:** Written after the fact, 2026-12-08, from the Milestone 1 code
 - **Approved by / date:** Susan (Milestone 1)
 - **Milestone:** 1

@@ -3,19 +3,21 @@
 - **Status:** Proposed baseline, 2026-12-16. Classification legend in [00-overview](00-overview.md#classification-legend).
 - **Feature specs consolidated:** 0001, 0002, 0003, 0005, 0006, 0007, 0009, 0010, 0011, 0012, 0013, 0014.
 
+> **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+
 ## 1. Overview
 
 | Item | Value (verified) |
 | --- | --- |
 | Platforms | iOS (`supportsTablet: true`) and Android; portrait; light mode only (`app/app.json`) |
-| Framework | Expo SDK 57 managed workflow with config plugins, React Native 0.86.2, TypeScript strict |
+| Framework | Expo SDK 57 managed workflow with config plugins, React Native 0.86.3, TypeScript strict |
 | Bundle id / package | `com.svwdesign.pawmap` |
 | Navigation | Hand-rolled two-tab shell in `App.tsx`; both screens stay mounted and are hidden with `display: none`. Modals for My reports and the report details sheet. No navigation library, no deep links. |
 | State | Local `useState` per screen; module-level own-report id set with listeners in `reports.ts`; no global store; nothing persisted except the device id. |
 | Networking | `api.ts` `apiFetch` (timeouts, slow callback, `ApiError` kinds); base URL from `EXPO_PUBLIC_API_URL` (`config.ts`) |
 | Storage | `expo-secure-store` key `pawmap.deviceId` only |
 | Native capabilities | Camera and photo library (`expo-image-picker`), foreground location (`expo-location`), maps (`react-native-maps`: Apple Maps on iOS, Google Maps on Android) |
-| Permissions declared | Camera, photo library, location when in use (iOS strings in `app.json`); Android `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` |
+| Permissions declared | Camera, photo library, location when in use (iOS strings in `app.json`); Android `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`. The image picker plugin also adds a microphone permission the app doesn't use (SEC-013) |
 | External links | Privacy and support pages on svwdesign.com, `tel:`, `sms:`, `mailto:` |
 
 ## 2. Screens
@@ -64,7 +66,7 @@ From the details sheet of a report that is not the user's own: **Report a proble
 
 ### J5 Manage own reports (F6)
 
-From **My reports** (Report screen footer) or from the details sheet of an own report: **Mark reunited** (confirmation: "The report leaves the map and your contact details stop being shown. This can't be undone.") or **Delete** (destructive confirmation: "The report and its photo are removed for good."). My reports shows newest first with "On the map" or "Reunited 🎉".
+From **My reports** (Report screen footer) or from the details sheet of an own report: **Mark reunited** (confirmation: "The report leaves the map and your contact details stop being shown. This can't be undone.") or **Delete** (destructive confirmation: "The report and its photo are removed for good."). My reports shows newest first with "On the map", "No longer on the map", "Hidden for review" or "Reunited 🎉".
 
 ### J6 Server is asleep or connection is slow (F7)
 
@@ -78,7 +80,7 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | --- | --- | --- | --- | --- | --- |
 | MOB-FR-001 | The Report screen shall open first and offer a choice between **I found a pet** and **I lost my pet**, defaulting to found. | D·V | Must | 0003 AC1, 0012 AC1; `ReportScreen.tsx:31-41`, `App.tsx:18` | none (no app tests) |
 | MOB-FR-002 | On opening, the Report screen shall request foreground location permission and capture the current position. | D·V | Must | 0001 AC1; `ReportScreen.tsx:55-81` | none |
-| MOB-FR-003 | For a found report, the location submitted shall be the device's position **at the time of reporting**, not an earlier one. | D (not met) | Must | 0001 ("record where I found it"), 0012 AC4 ("uses the current GPS position"), UI copy "Using your current location"; position is read only on mount, kind change, retry and "Report another" (`ReportScreen.tsx:55-57,110-115,174-182`). See BUG-001 | none |
+| MOB-FR-003 | For a found report, the location submitted shall be the device's position **at the time of reporting**, not an earlier one. | D·V | Must | 0001, 0012 AC4, 0015 AC18; `ReportScreen.tsx` reads the position again when it is over a minute old (BUG-001 fixed). Accuracy and waiting time: BUG-007 | `screens.test.tsx` (BUG-001) |
 | MOB-FR-004 | If location permission is denied, the screen shall explain why it is needed and offer **Open Settings** and **Try again**; if the position cannot be read, it shall say so and offer **Try again**. | D·V | Must | 0001 AC1; `ReportScreen.tsx:343-377` | none |
 | MOB-FR-005 | The user shall be able to take a photo with the camera; if camera permission is refused, an alert shall offer to open Settings or to choose a photo instead. | D·V | Must | 0001 AC2, 0012 AC2; `ReportScreen.tsx:83-100` | none |
 | MOB-FR-006 | The user shall be able to choose a photo from the library, for both kinds, without a permission prompt. | D·V | Must | 0012 AC2; `ReportScreen.tsx:103-108` | none |
@@ -87,7 +89,7 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | MOB-FR-009 | **Submit** shall be disabled until a photo, a species and a location exist, and the form shall list what is still needed. | D·V | Must | 0001 AC5; `ReportScreen.tsx:184-194,418-435` | none |
 | MOB-FR-010 | The form shall keep its contents when switching to the Map tab and back. | D·V | Must | 0001 AC6, 0003 AC2; `App.tsx:26-34` | none |
 | MOB-FR-011 | Submission shall send `kind`, `species`, optional `petName`, `contactPhone`, `contactEmail`, `comment` (trimmed, omitted when blank), `latitude`, `longitude`, `photo`, and the `X-Device-Id` header. | D·V | Must | 0012, 0013 AC1, 0014; `ReportScreen.tsx:117-145` | none |
-| MOB-FR-012 | A report shall be submitted at most once per user action: no automatic retry, and Submit disabled while sending. | D·V (partial) | Must | 0005 AC4, AC6; `ReportScreen.tsx:118,140-145`. The guard is React state, so two taps within one render can both pass (BUG-005, needs verification) | none |
+| MOB-FR-012 | A report shall be submitted at most once per user action: no automatic retry, and Submit disabled while sending. | D·V | Must | 0005 AC4, AC6, 0015 AC19; a `sending` ref and an `Idempotency-Key` (BUG-005 fixed) | `screens.test.tsx` (BUG-005) |
 | MOB-FR-013 | On success, a confirmation shall offer **View on map** and **Report another pet**; "Report another" clears photo, species, comment and pet name, keeps contact details and re-reads the location. | D·V | Must | 0001 AC7, 0014 notes; `ReportScreen.tsx:174-224` | none |
 | MOB-FR-014 | On failure, the form shall be kept; a rejected (4xx) report shows the API's field messages with OK; rate-limited, server and network failures offer **Try again**. | D·V | Must | 0001 AC8, 0005 AC4, AC7, 0006 AC5; `ReportScreen.tsx:154-171`, `errors.ts` | none |
 | MOB-FR-015 | For a lost report, the user shall be able to enter an optional pet name of up to 50 characters. | D·V | Must | 0012 AC3; `ReportScreen.tsx:301-311` | none |
@@ -110,15 +112,15 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | MOB-FR-033 | The map shall centre on the user at a neighbourhood zoom (0.05° span) when location permission is already granted; otherwise on the newest report; otherwise on the world view. | D·V | Must | 0009 AC1; `MapScreen.tsx:136-139,151-169,177-182` | none |
 | MOB-FR-034 | A **My location** button shall recentre on the user, requesting permission if needed. | D·V | Must | 0009 AC8; `MapScreen.tsx:293-300` | none |
 | MOB-FR-035 | Filter chips **All / Lost / Found** and **All pets / Dogs / Cats / Other** shall reload the visible area when changed. | D·V | Must | 0012 AC8; `MapScreen.tsx:186-194,258-263` | none |
-| MOB-FR-036 | Lost markers shall differ from found markers by colour **and icon**. | D (partial) | Must | 0012 AC7; only `pinColor` differs (`MapScreen.tsx:235`). See UX-001 | none |
+| MOB-FR-036 | Lost markers shall differ from found markers by colour **and icon**. | D·V | Must | 0012 AC7, 0015 AC21; `pin-lost.png`, `pin-found.png` (UX-001 fixed, needs a phone check) | `screens.test.tsx` (UX-001) |
 | MOB-FR-037 | Each marker shall have an accessibility label with title and age, e.g. "Lost dog: Bella, reported 2 hours ago". | D·V | Must | 0010 AC4; `MapScreen.tsx:237` | none |
 | MOB-FR-038 | Tapping a marker shall open the details sheet with title, photo (fallback "Photo unavailable"), comment, relative and absolute time, contact buttons, owner actions or Report a problem, and Help and Privacy links. | D·V | Must | 0002 AC3, 0012 AC7; `MapScreen.tsx:302-375` | none |
 | MOB-FR-039 | Banners shall show loading ("Loading reports…" then the slow message), refresh failure ("Couldn't refresh — showing the last loaded reports."), empty ("No matching pets reported here recently.") and truncation ("Showing the newest N reports. Zoom in to see more."). | D·V | Must | 0002 AC5, 0009 notes; `MapScreen.tsx:265-291` | none |
 | MOB-FR-040 | If the first load fails, a full-screen error with **Retry** shall replace the map overlays. | D·V | Must | 0002 AC5; `MapScreen.tsx:243-256` | none |
 | MOB-FR-041 | The visible area shall reload each time the Map tab becomes active after the first load. | D·V | Must | 0002 AC1; `MapScreen.tsx:203-208` | none |
 | MOB-FR-042 | Loading the map shall retry once after a network failure or timeout (60 s). | D·V | Must | 0005 AC1, AC3; `api.ts:54-63` | none |
-| MOB-FR-043 | A map view that spans the 180° meridian shall show reports on both sides. | I | Could | Not met: bounds are clamped, not split (`MapScreen.tsx:73-84`). See BUG-006 | none |
-| MOB-FR-044 | After the owner marks reunited or deletes a report from the details sheet, its marker shall disappear immediately. | V | Should | `MapScreen.tsx:196-201`. Not done for actions taken in My reports (UX-005) | none |
+| MOB-FR-043 | A map view that spans the 180° meridian shall show reports on both sides. | D·V | Could | 0015 AC13; `bounds.ts` (BUG-006 fixed) | `services.test.ts` (BUG-006) |
+| MOB-FR-044 | After the owner marks reunited or deletes a report from the details sheet, its marker shall disappear immediately. | D·V | Should | 0015 AC25; `onReportRemoved` covers the details sheet and My reports (UX-005 fixed) | `screens.test.tsx` (UX-005) |
 | MOB-FR-045 | Reports shall be identified as the user's own using `GET /my-reports`, loaded when the map is ready, and updated after creating or deleting a report. | D·V | Must | 0013 design; `reports.ts:29-76`, `MapScreen.tsx:181` | none |
 
 ### 4.3 Flagging (F5)
@@ -135,12 +137,12 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | ID | Requirement | Class | Pri | Source / evidence | Tests |
 | --- | --- | --- | --- | --- | --- |
 | MOB-FR-060 | On first use, the app shall create a random device id and keep it in the platform secure store; every later call uses the same id. | D·V | Must | 0007 design, 0013; `deviceId.ts` | none |
-| MOB-FR-061 | The device id shall be generated with a cryptographically secure random source. | I | Should | Today `Math.random` (`deviceId.ts:12`). See SEC-006 | none |
+| MOB-FR-061 | The device id shall be generated with a cryptographically secure random source. | D·V | Should | 0015 AC20; `deviceId.ts` (SEC-006 fixed) | `services.test.ts` (SEC-006) |
 | MOB-FR-062 | **My reports** shall list this install's reports, newest first, with photo, title, date and status, and states for loading, error with **Try again**, and empty ("Reports you post from this phone show up here…"). | D·V | Must | 0013 AC2; `MyReportsScreen.tsx:41-134` | none |
 | MOB-FR-063 | **Mark reunited** shall be offered only on open reports, and **Delete** on all, each after a confirmation. | D·V | Must | 0013 AC3; `MyReportsScreen.tsx:10-39,114-123` | none |
 | MOB-FR-064 | The details sheet of an own report shall show "You posted this report." with **Mark reunited** and **Delete** instead of Report a problem. | D·V | Must | 0013 AC3; `MapScreen.tsx:344-353` | none |
 | MOB-FR-065 | A failed owner action shall show an error alert and leave the list unchanged. | V | Must | `MyReportsScreen.tsx:28-32` | none |
-| MOB-FR-066 | A report hidden by moderation shall [stay visible to its poster with an explanation / disappear from My reports]. | O | — | Today it disappears and cannot be deleted (API filters `Hidden`). Q-04, BUG-002 | none |
+| MOB-FR-066 | A report hidden by moderation shall stay visible to its poster with an explanation, and be deletable. | D·V | Must | 0015 AC9; `MyReportsScreen.tsx:122-126` (BUG-002 fixed) | `services.test.ts` (BUG-002) |
 | MOB-FR-067 | Access to own reports after reinstalling the app or changing phone is not supported. | D·V | — | 0013 out of scope. On iOS the secure-store item may survive reinstall (DOC-002, needs verification) | none |
 
 ### 4.5 Connectivity and errors (F7, F8)
@@ -151,8 +153,8 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | MOB-FR-071 | When a request is still running after 5 s, the screen shall say "Connecting to PawMap… this can take up to a minute." | D·V | Must | 0005 AC2; `ReportScreen.tsx:437-441`, `MapScreen.tsx:270-272` | none |
 | MOB-FR-072 | On start, the app shall call `GET /health` in the background and ignore failures. | D·V | Must | 0005 AC5; `App.tsx:21-24`, `api.ts:66-68` | none |
 | MOB-FR-073 | Errors shall be classified as rejected (4xx), rate limited (429), server (5xx) and network (no response or timeout), with a message for each. | D·V | Must | 0005 AC7; `api.ts:45-51`, `errors.ts` | none |
-| MOB-FR-074 | A 429 shall show "Please wait a moment" with text suited to the action that was limited. | D (partial) | Should | 0006 AC5 covers reports. The same report-specific text is shown for flags and owner actions (UX-002) | none |
-| MOB-FR-075 | Error messages shall describe the action that failed (report, flag, reunite, delete, load). | I | Should | `errors.ts` is report-specific ("Report not accepted", "check the photo"). UX-002 | none |
+| MOB-FR-074 | A 429 shall show "Please wait a moment" with text suited to the action that was limited. | D·V | Should | 0006 AC5, 0015 AC22 (UX-002 fixed). The map's first load still ignores the cause: UX-007 | `services.test.ts` (UX-002) |
+| MOB-FR-075 | Error messages shall describe the action that failed (report, flag, reunite, delete, load). | D·V | Should | 0015 AC22; `errors.ts` (UX-002 fixed). Exception: UX-007 | `services.test.ts` (UX-002) |
 | MOB-FR-076 | Offline queueing of reports is not supported. | D·V | Won't (now) | 0005 out of scope | — |
 
 ### 4.6 Legal and help (F10)
@@ -160,7 +162,7 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | ID | Requirement | Class | Pri | Source / evidence | Tests |
 | --- | --- | --- | --- | --- | --- |
 | MOB-FR-080 | The Report screen footer and the details sheet shall link to **Help** (`https://svwdesign.com/pawmap/support/`) and **Privacy** (`https://svwdesign.com/pawmap/privacy/`), opened in the browser. | D·V | Must | 0011 AC2; `config.ts:20-21`, `ReportScreen.tsx:443-455`, `MapScreen.tsx:357-364` | none |
-| MOB-FR-081 | The linked pages shall be published, with a real contact email, before any public release. | D (not met) | Must | 0011 AC1 and open question; `[contact email]` placeholders. OPS-005 | none |
+| MOB-FR-081 | The linked pages shall be published, with a real contact email, before any public release. | D (not met) | Must | 0011 AC1. The contact email is filled in, but the pages answered `404` on 2026-12-25 (OPS-005 open) | none |
 
 ## 5. UX and accessibility requirements
 
@@ -169,15 +171,15 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | MOB-UX-001 | Content shall respect safe areas on all phone shapes. | D·V | Must | 0003 AC3; `SafeAreaProvider`, insets in every screen |
 | MOB-UX-002 | The keyboard shall not cover form fields on iOS, and dragging the form shall dismiss it. | D·V | Must | 0003 AC7; `ReportScreen.tsx:227-235` (Android relies on default `adjustResize`, not verified) |
 | MOB-UX-003 | Destructive or irreversible actions (delete, mark reunited) shall require confirmation. | D·V | Must | 0013 AC3 |
-| MOB-UX-004 | Touch targets shall be at least 44×44 pt (iOS) / 48×48 dp (Android), including hit slop. | I | Should | Filter chips, text links and the ✕ buttons are smaller (UX-003, needs device check) |
-| MOB-UX-005 | Layouts shall remain usable at the largest system font sizes. | I | Should | Map banner offset is a fixed `insets.top + 96` (`MapScreen.tsx:266`). UX-004 |
+| MOB-UX-004 | Touch targets shall be at least 44×44 pt (iOS) / 48×48 dp (Android), including hit slop. | D·V | Should | 0015 AC23; `MIN_TOUCH` in `theme.ts` (UX-003 fixed, needs a phone check) |
+| MOB-UX-005 | Layouts shall remain usable at the largest system font sizes. | I | Should | The map banner now sits under the chips (UX-004 fixed, 0015 AC24). The confirmation screen can't scroll: UX-011 |
 | MOB-UX-006 | Before submitting, users shall be told what is public. | V | Must | MOB-FR-021 |
 | MOB-A11Y-001 | The tab bar shall be a tab list whose tabs expose their selected state. | D·V | Must | 0003 AC4; `App.tsx:36-55` |
 | MOB-A11Y-002 | Buttons, links, radio groups and headers shall have accessibility roles and labels. | D·V | Must | 0003 AC5. Gaps: the photo-library link and footer links rely on their text (acceptable); flag reasons use role `button` inside a `radiogroup` |
 | MOB-A11Y-003 | Text colours shall meet WCAG AA (4.5:1) on their backgrounds. | D·V | Must | 0003 AC6; `theme.ts` (muted 5.3:1, lost 5.2:1 on white). Not checked on `surface` (#f0f0f0) backgrounds |
-| MOB-A11Y-004 | Meaning shall not depend on colour alone. | I | Should | Lost vs found pins differ only in colour; labels carry the kind for screen readers. UX-001 |
-| MOB-A11Y-005 | Status changes (location, slow connection, flag sent, banners) shall be announced politely. | V | Should | `accessibilityLiveRegion="polite"` on those views (Android only; iOS needs `AccessibilityInfo.announceForAccessibility`, not used) |
-| MOB-A11Y-006 | Reduced-motion settings shall be respected for map animations. | O | Could | `animateToRegion` always animates; no requirement exists |
+| MOB-A11Y-004 | Meaning shall not depend on colour alone. | D·V | Should | 0015 AC21; pins differ by symbol (UX-001 fixed) |
+| MOB-A11Y-005 | Status changes (location, slow connection, flag sent, banners) shall be announced politely. | D·V | Should | 0015 AC26; live regions on Android, `announce.ts` on iOS |
+| MOB-A11Y-006 | Reduced-motion settings shall be respected for map animations. | D·V | Could | 0015 AC26; `MapScreen.tsx:96-102` |
 
 ## 6. Screen state matrix
 
@@ -194,14 +196,14 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 
 | Case | Current behaviour (verified) | Required behaviour | Ref |
 | --- | --- | --- | --- |
-| App left in background, user later reports a found pet elsewhere | Earlier position is submitted as "current location" | Fresh position at report time, or show the pin and its age | BUG-001 |
-| Upload times out after the server saved it; user taps Try again | Duplicate report | No duplicate (idempotency key) or a clear warning | BUG-005, Q-07 |
-| Double tap on Submit | Guarded by state only | One request | BUG-005 |
-| Secure store unavailable | `getDeviceId` throws; shown as "Couldn't connect" | Specific message | UX-002 |
-| Report hidden by flags | Vanishes from My reports; delete impossible | Decision needed | BUG-002, Q-04 |
-| Map spans 180° meridian | East side only | Both sides | BUG-006 |
-| `GET /my-reports` fails at map start | Own reports show **Report a problem** instead of owner actions | Retry or fall back | UX-005 |
-| Photo is PNG/HEIC from the library | Always sent as `photo.jpg`, `image/jpeg` | Real type, or guaranteed JPEG conversion (needs verification) | SEC-007 |
+| App left in background, user later reports a found pet elsewhere | Position is read again | Fresh position at report time, or show the pin and its age | BUG-001 fixed |
+| Upload times out after the server saved it; user taps Try again | The saved report is returned | No duplicate (idempotency key) or a clear warning | BUG-005 fixed |
+| Double tap on Submit | One request | One request | BUG-005 fixed |
+| Secure store unavailable | `getDeviceId` throws; shown as "Couldn't connect" | Specific message | UX-002 fixed |
+| Report hidden by flags | Stays in My reports with an explanation; can be deleted | As current | BUG-002 fixed |
+| Map spans 180° meridian | Both sides | Both sides | BUG-006 fixed |
+| `GET /my-reports` fails at map start | Tried again when the map is reopened | Retry or fall back | UX-005 fixed |
+| Photo is PNG/HEIC from the library | Sent as `photo.jpg`, `image/jpeg`; the API detects the real type | A format both platforms can show | SEC-007 fixed, BUG-009 open |
 | More than 100 own reports | Only newest 100 listed | Not specified | Q-11 |
 | Phone with no handler for `tel:`/`sms:` (tablet) | Silently nothing | Feedback | MOB-FR-023 |
 

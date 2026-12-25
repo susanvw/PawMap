@@ -15,6 +15,11 @@ public static class RateLimiting
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = configuration.GetValue("ForwardedHeaders:ForwardLimit", 1);
+            // On Render this is CF-Connecting-IP, which Cloudflare sets itself, so clients can't forge it (spec 0015).
+            if (configuration["ForwardedHeaders:ClientIpHeader"] is { Length: > 0 } header)
+            {
+                options.ForwardedForHeaderName = header;
+            }
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
         });
@@ -29,6 +34,7 @@ public static class RateLimiting
                 Window(IsCreateReport, "reports-day", limits.ReportsPerDay, TimeSpan.FromDays(1)),
                 Window(IsCreateFlag, "flags-hour", limits.FlagsPerHour, TimeSpan.FromHours(1)),
                 Window(IsOwnerAction, "owner-hour", limits.OwnerActionsPerHour, TimeSpan.FromHours(1)),
+                Window(IsAdmin, "admin-1m", limits.AdminPerMinute, TimeSpan.FromMinutes(1)),
                 Window(IsRead, "reads-1m", limits.ReadsPerMinute, TimeSpan.FromMinutes(1)));
 
             options.OnRejected = async (context, cancellationToken) =>
@@ -69,6 +75,9 @@ public static class RateLimiting
     private static bool IsOwnerAction(HttpRequest r) =>
         (HttpMethods.IsPatch(r.Method) || HttpMethods.IsDelete(r.Method))
         && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase);
+
+    // Slows down guessing the admin key (spec 0015).
+    private static bool IsAdmin(HttpRequest r) => r.Path.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsRead(HttpRequest r) =>
         HttpMethods.IsGet(r.Method)

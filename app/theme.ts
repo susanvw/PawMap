@@ -12,3 +12,6 @@ export const colors = {
   onPrimary: '#fff',
   lost: '#c2410c', // pins and labels for lost pets (spec 0012), 5.2:1 on white
 };
+
+/** Smallest comfortable touch target: 48 dp on Android, which also covers iOS's 44 pt (spec 0015). */
+export const MIN_TOUCH = 48;

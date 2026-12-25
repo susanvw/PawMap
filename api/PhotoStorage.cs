@@ -6,7 +6,7 @@ public record StoredPhoto(string Url, string? PublicId);
 public interface IPhotoStorage
 {
     /// <summary>Stores the photo and returns the URL it can be loaded from.</summary>
-    Task<StoredPhoto> SaveAsync(IFormFile photo, string extension);
+    Task<StoredPhoto> SaveAsync(IFormFile photo, string extension, CancellationToken cancellationToken);
 
     /// <summary>Deletes a stored photo. Missing photos are ignored.</summary>
     Task DeleteAsync(string url, string? publicId);
@@ -21,7 +21,7 @@ public class LocalPhotoStorage : IPhotoStorage
     private static readonly string PhotosDirectory =
         Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "photos");
 
-    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension)
+    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(PhotosDirectory);
 
@@ -29,7 +29,7 @@ public class LocalPhotoStorage : IPhotoStorage
         var filePath = Path.Combine(PhotosDirectory, fileName);
 
         await using var stream = File.Create(filePath);
-        await photo.CopyToAsync(stream);
+        await photo.CopyToAsync(stream, cancellationToken);
 
         return new StoredPhoto($"/photos/{fileName}", null);
     }
@@ -56,14 +56,17 @@ public class CloudinaryPhotoStorage(string cloudinaryUrl) : IPhotoStorage
     private const string Folder = "pawmap/found-pets";
     private readonly Cloudinary _cloudinary = new(cloudinaryUrl) { Api = { Secure = true } };
 
-    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension)
+    public async Task<StoredPhoto> SaveAsync(IFormFile photo, string extension, CancellationToken cancellationToken)
     {
         await using var stream = photo.OpenReadStream();
         var result = await _cloudinary.UploadAsync(new ImageUploadParams
         {
             File = new FileDescription($"{Guid.NewGuid()}{extension}", stream),
             Folder = Folder,
-        });
+            // Turn the photo upright and store the result. Transforming on upload also drops the
+            // metadata, so a phone's GPS position never reaches the public photo (spec 0015).
+            Transformation = new Transformation().Angle("exif"),
+        }, cancellationToken);
 
         if (result.Error is not null)
         {
@@ -79,7 +82,7 @@ public class CloudinaryPhotoStorage(string cloudinaryUrl) : IPhotoStorage
         publicId ??= PublicIdFromUrl(url);
         if (publicId is null) return;
 
-        var result = await _cloudinary.DestroyAsync(new DeletionParams(publicId));
+        var result = await _cloudinary.DestroyAsync(new DeletionParams(publicId) { Invalidate = true }); // Also clears CDN copies.
         if (result.Error is not null)
         {
             throw new InvalidOperationException($"Cloudinary delete failed: {result.Error.Message}");

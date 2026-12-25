@@ -1,6 +1,7 @@
 # 0006: Rate limit report uploads
 
 - **Status:** Implemented (verify the client IP on Render after the first deploy)
+- **Later changes:** [0015](0015-audit-remediation.md) limits `/admin` to 30 a minute and reads the client address from `CF-Connecting-IP` on Render, so the `ForwardLimit` advice below no longer applies there.
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness

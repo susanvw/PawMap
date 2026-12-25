@@ -1,6 +1,6 @@
 # PawMap store listing and privacy answers
 
-Prepared for spec 0011 (2026-12-14). Paste these into Google Play Console and App Store Connect. Items in **[brackets]** need Susan's input.
+Prepared for spec 0011 (2026-12-14). Paste these into Google Play Console and App Store Connect. Updated for spec 0015 (2026-12-24).
 
 ## Basics
 
@@ -15,7 +15,7 @@ Prepared for spec 0011 (2026-12-14). Paste these into Google Play Console and Ap
 | Privacy policy URL | https://svwdesign.com/pawmap/privacy/ |
 | Support URL | https://svwdesign.com/pawmap/support/ |
 | Delete data URL (Play data safety) | https://svwdesign.com/pawmap/account-deletion/ |
-| Support / contact email | **[contact email]** |
+| Support / contact email | susan@svwdesign.com |
 | Keywords (iOS, 100 chars) | lost pet,found dog,missing cat,pet finder,lost dog,animal rescue,reunite,stray,pets,map |
 | Age rating | Everyone / 4+ (user-generated content: users can report content; no unrestricted web access) |
 
@@ -29,7 +29,7 @@ Found a dog wandering the street? Lost your cat? PawMap puts lost and found pets
 - **Get in touch.** Add a phone number or email to your report if you want people to reach you, and call, text or email others straight from theirs.
 - **Mark them home.** When a pet is reunited, mark the report and it leaves the map.
 
-No account needed. Reports stay up for 30 days (found) or 60 days (lost). Anyone can flag a report that looks wrong, and flagged reports are reviewed.
+No account needed. Reports stay on the map for 30 days (found) or 60 days (lost). Anyone can flag a report that looks wrong, and flagged reports are reviewed.
 
 ## Google Play data safety
 
@@ -39,7 +39,7 @@ No account needed. Reports stay up for 30 days (found) or 60 days (lost). Anyone
 | Photos | Yes | No | App functionality | Required for reports |
 | Phone number, email address | Yes | No | App functionality (shown on the report) | Optional |
 | Other user-generated content (pet name, description) | Yes | No | App functionality | Optional |
-| Device or other IDs (random install id, stored hashed) | Yes | No | App functionality, fraud prevention | Required |
+| Device or other IDs (random install id, and the network address of people who flag a report, both stored hashed) | Yes | No | App functionality, fraud prevention | Required |
 
 - Data is encrypted in transit: **Yes** (HTTPS).
 - Users can request deletion: **Yes** (delete in My reports, or contact us). Data deletion URL: https://svwdesign.com/pawmap/account-deletion/
@@ -61,7 +61,7 @@ Tracking: **No**.
 
 PawMap needs no login. To test: open **Report**, choose *I found a pet* or *I lost my pet*, take or choose any photo, pick a species and submit. The report appears on the **Map** tab. Tap a pin to see details, contact buttons and **Report a problem**. **My reports** (bottom of the Report screen) lets you mark your report reunited or delete it.
 
-User-generated content: every report has *Report a problem*; three reports hide it automatically until the operator reviews it, and the operator can hide or delete any report.
+User-generated content: every report has *Report a problem*; reports from three different networks hide it automatically until the operator reviews it, and the operator can hide or delete any report.
 
 The server may take up to a minute to wake after a quiet period; the app shows a "Connecting…" message while it does.
 

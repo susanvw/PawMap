@@ -27,7 +27,7 @@ function Shell() {
   return (
     <View style={styles.app}>
       <View style={[styles.content, screen !== 'report' && styles.hidden]}>
-        <ReportScreen onViewMap={() => setScreen('map')} />
+        <ReportScreen active={screen === 'report'} onViewMap={() => setScreen('map')} />
       </View>
       <View style={[styles.content, screen !== 'map' && styles.hidden]}>
         <MapScreen active={screen === 'map'} />

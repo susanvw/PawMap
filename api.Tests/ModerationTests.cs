@@ -9,8 +9,15 @@ public class ModerationTests
 
     private static PawMapFactory Factory() => new(new() { ["ADMIN_API_KEY"] = Key });
 
-    private static Task<HttpResponseMessage> FlagAsync(HttpClient client, int id, string device, string reason = "Spam") =>
-        client.PostAsJsonAsync($"/found-pets/{id}/flags", new { reason, deviceId = device });
+    private static Task<HttpResponseMessage> FlagAsync(HttpClient client, int id, string device, string reason = "Spam", string ip = "203.0.113.1")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/found-pets/{id}/flags")
+        {
+            Content = JsonContent.Create(new { reason, deviceId = device }),
+        };
+        request.Headers.Add("X-Forwarded-For", ip);
+        return client.SendAsync(request);
+    }
 
     private static HttpClient Admin(PawMapFactory factory)
     {
@@ -52,10 +59,10 @@ public class ModerationTests
         var client = factory.CreateClient();
         var pet = await Helpers.SeedAsync(factory);
 
-        await FlagAsync(client, pet.Id, "a");
-        await FlagAsync(client, pet.Id, "b");
+        await FlagAsync(client, pet.Id, "a", ip: "203.0.113.1");
+        await FlagAsync(client, pet.Id, "b", ip: "203.0.113.2");
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/found-pets/{pet.Id}")).StatusCode);
-        await FlagAsync(client, pet.Id, "c");
+        await FlagAsync(client, pet.Id, "c", ip: "203.0.113.3");
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/found-pets/{pet.Id}")).StatusCode);
 
         var admin = Admin(factory);
@@ -64,7 +71,7 @@ public class ModerationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/found-pets/{pet.Id}")).StatusCode);
 
         // One new flag after the review doesn't hide it again.
-        await FlagAsync(client, pet.Id, "d");
+        await FlagAsync(client, pet.Id, "d", ip: "203.0.113.4");
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/found-pets/{pet.Id}")).StatusCode);
     }
 

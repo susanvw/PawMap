@@ -14,8 +14,14 @@ public class ReportFlag
     public FoundPet? FoundPet { get; set; }
     public FlagReason Reason { get; set; }
 
-    /// <summary>Random id the app creates on first launch, so one device counts once per report.</summary>
-    public required string DeviceId { get; set; }
+    /// <summary>SHA-256 of the app's random install id, so one device counts once per report (spec 0015).</summary>
+    public required string DeviceHash { get; set; }
+
+    /// <summary>
+    /// Keyed hash of the flagger's network address (spec 0015). Auto-hiding needs flags from
+    /// different networks. Null for flags sent before that; those never count toward auto-hiding.
+    /// </summary>
+    public string? NetworkHash { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }
