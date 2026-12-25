@@ -1,6 +1,6 @@
 # PawMap backlog
 
-The single list of outstanding work, from the technical debt and quality audit of 2026-12-25. The audit covered `HEAD` (`9bf4ff4`) plus the uncommitted work for [spec 0015](specs/0015-audit-remediation.md). Earlier audits ([2026-11-21](audit-2026-11-21.md), [2026-12-08](audit-2026-12-08.md), [2026-12-16](audit-2026-12-16.md)) stay as history.
+The single list of outstanding work, from the technical debt and quality audit of 2026-12-25. The audit covered `HEAD` (`9bf4ff4`) plus the work for [spec 0015](specs/0015-audit-remediation.md), which was committed afterwards as `f143542`. Earlier audits ([2026-11-21](audit-2026-11-21.md), [2026-12-08](audit-2026-12-08.md), [2026-12-16](audit-2026-12-16.md)) stay as history.
 
 **How to use it:** work from the top, one approved task at a time. Close a task here only after checking the code or the live service. Tasks marked "needs a spec" follow the [spec workflow](specs/README.md) first.
 
@@ -25,8 +25,8 @@ There is no shared library and no admin interface. The operator uses `curl`.
 | Order | ID | Title | Type | Priority | Blocked by |
 | --- | --- | --- | --- | --- | --- |
 | **Phase 1** | | **Get it safe and live** | | | |
-| 1 | OPS-008 | Commit and push the finished audit fixes | Security/reliability | P0 | — |
-| 2 | OPS-006 | Deploy the API | Security/reliability | P0 | OPS-008 |
+| 1 | OPS-008 | Commit and push the finished audit fixes | Security/reliability | **Done** 2026-12-25 | — |
+| 2 | OPS-006 | Deploy the API | Security/reliability | P0 | — |
 | 3 | OPS-005 | Publish the three website pages | Security/reliability | P0 | — |
 | 4 | OPS-009 | Check the live service | Security/reliability | P0 | OPS-006 |
 | 5 | OPS-010 | Add the Google Maps key for Android | Bug | P0 | — |
@@ -65,6 +65,7 @@ There is no shared library and no admin interface. The operator uses `curl`.
 ## Phase 1: get it safe and live
 
 ### OPS-008 Commit and push the finished audit fixes
+- **Status: done 2026-12-25.** Pushed to `main` as `f143542` after a secret scan. CI passed for the API and the app. The push also started an Expo build, so the repository is connected in Expo. The text below describes the situation before.
 - **Area:** whole repository.
 - **Evidence (confirmed):** `HEAD` equals `origin/main` (`9bf4ff4`). More than 60 files are changed or new and not committed, including the migration `20261224140553_AuditRemediation`, all of spec 0015 and its tests.
 - **Impact:** the work exists on one laptop. Deploying from GitHub now would ship the version that stores raw device ids, keeps contact details forever and lets one person hide any report.
@@ -76,7 +77,7 @@ There is no shared library and no admin interface. The operator uses `curl`.
 - **Area:** `render.yaml`, Neon, Cloudinary.
 - **Evidence (confirmed 2026-12-25):** `https://pawmap-svw-api.onrender.com/health` answers `404`, and an earlier check returned `x-render-routing: no-server`. `app/eas.json` puts this address in every build.
 - **Impact:** the app on TestFlight can't load or send any report.
-- **Blockers:** OPS-008. Susan's Render, Neon and Cloudinary accounts.
+- **Blockers:** Susan's Render, Neon and Cloudinary accounts.
 - **Done when:** the Blueprint is deployed, `/health` answers `200`, and a test report can be posted, listed and deleted.
 
 ### OPS-005 Publish the three website pages
@@ -102,10 +103,10 @@ There is no shared library and no admin interface. The operator uses `curl`.
 
 ### OPS-011 First Play upload, then automatic publishing
 - **Area:** Google Play, Expo, `app/.eas/workflows/publish-main.yml`.
-- **Evidence (confirmed):** two Android submissions failed because Google Play couldn't find the app. The publishing workflow has never run. Whether the repository is connected in Expo is unknown.
+- **Evidence (confirmed):** two Android submissions failed because Google Play couldn't find the app. The repository is connected in Expo: the push of `f143542` on 2026-12-25 started the first automatic run. The app checks passed and the Android build started. **The iOS build was refused:** the free Expo plan has used its iOS builds for December, and resets on 2027-01-01.
 - **Impact:** no Android testers, and no automatic publishing.
-- **Blockers:** OPS-006 and OPS-010, so that the first build works. Susan's Play Console and Expo accounts.
-- **Done when:** one bundle is uploaded by hand, the repository is connected in Expo with base directory `app`, and one push to `main` reaches TestFlight and Play internal testing. Play receives it as a draft (`eas.json`), so it must be released by hand there.
+- **Blockers:** the iOS build limit until 2027-01-01, or a paid plan. OPS-006 and OPS-010, so that the first build works. Susan's Play Console and Expo accounts.
+- **Done when:** one bundle is uploaded by hand, and one push to `main` reaches TestFlight and Play internal testing. Play receives it as a draft (`eas.json`), so it must be released by hand there.
 
 ## Phase 2: before a public release
 
@@ -176,7 +177,8 @@ There is no shared library and no admin interface. The operator uses `curl`.
 - **Area:** `.github/workflows/release.yml`, `app/.eas/workflows/publish-main.yml`.
 - **Evidence (confirmed):** `publish-main.yml` runs only the app's tests, so an app can ship while the API tests fail. `release.yml` does the same job in another way and can't run, because `EXPO_TOKEN` isn't set.
 - **Impact:** an app can reach testers before the API it needs, and there are two sets of instructions to maintain.
-- **Blockers:** OPS-011, to prove the automatic path first.
+- **Also (confirmed 2026-12-25):** every push that changes `app/**` uses one iOS and one Android build, and the free Expo plan limits these each month. The December iOS builds are used up.
+- **Blockers:** OPS-011, to prove the automatic path first. Decide whether every app push should build, or only a release on request.
 - **Done when:** one path remains, it can't publish when CI fails, and the README and spec 0011 describe only that path.
 
 ## Phase 3: accessibility and usability
