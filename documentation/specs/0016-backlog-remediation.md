@@ -43,7 +43,7 @@ The [backlog](../backlog.md) of 2026-12-25 lists confirmed defects that don't ne
 ### Delivery
 
 21. There is one release path: the GitHub workflow **Release**, started by hand, which runs every API and app check before building. A push never builds the app. (OPS-014)
-22. CI lints the app, including the React hook rules. Actions are pinned by commit, and Dependabot proposes updates. (TEST-003, OPS-016)
+22. CI lints the app, including the React hook rules. Actions are pinned by commit, and Dependabot proposes updates. CI also runs on pull requests, and starts the API's Docker image against a database. (TEST-003, OPS-016, OPS-017)
 
 ## Decisions
 

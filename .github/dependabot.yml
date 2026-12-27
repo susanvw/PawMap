@@ -10,6 +10,10 @@ updates:
     directories: [/api, /api.Tests]
     schedule:
       interval: monthly
+    ignore:
+      # Has to match the EF Core version that Npgsql brings in, or the tests don't compile. Update
+      # it by hand together with Npgsql (OPS-017).
+      - dependency-name: 'Microsoft.EntityFrameworkCore.Design'
     groups:
       dotnet:
         patterns: ['*']
@@ -17,6 +21,10 @@ updates:
     directory: /api
     schedule:
       interval: monthly
+    ignore:
+      # A new .NET version needs the project files changed too (OPS-017).
+      - dependency-name: 'dotnet/*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm
     directory: /app
     schedule:

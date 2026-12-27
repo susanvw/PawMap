@@ -38,6 +38,16 @@ What is left needs Susan's accounts, a phone or a decision:
 
 New, from the store rules read for SEC-012: Apple also asks for a way to filter objectionable content. PawMap relies on flags, so review may ask for more.
 
+## Update of 2026-12-27
+
+No approved coding task was left, so this was a check of what is still open.
+
+- **OPS-006, changed:** the live address no longer answers `404` with `no-server`. It accepts the connection and then sends nothing: `/health` gave no reply in any of several tries, each 25 to 55 seconds long, over some minutes. An address with no service still answers `404` at once, so a service probably exists now but doesn't start. Look at its log in Render first. A line starting with `PawMap could not start` names any missing setting.
+- **OPS-011:** `EXPO_TOKEN` is still not set.
+- **OPS-016:** Dependabot alerts are still off, but its update proposals work and opened seven pull requests. See OPS-017. Don't merge them all.
+- **OPS-007, looked at again:** Expo SDK 58 is out (58.1.5), but it still asks for `minimatch` 10, which the advisories cover. `npm audit` now also lists 5 high entries, all from one `parse5` advisory. They come through `jest-expo`, which is only used for tests and isn't in the app. SDK 58 still brings in an affected `jsdom`. Upgrading doesn't clear either one today.
+- **DOC-003:** `development`, `uat` and `claude/project-thread-s2s522` have no commits that `main` lacks, so deleting them loses no work. It still needs Susan's approval.
+
 ## Summary
 
 | Order | ID | Title | Type | Priority or status | Blocked by |
@@ -79,6 +89,7 @@ New, from the store rules read for SEC-012: Apple also asks for a way to filter 
 | 31 | UX-013 | My reports stops at 100 | UX improvement | **Done** 2026-12-26 | — |
 | 32 | DOC-002 | Device id after an iPhone reinstall | Security/reliability (to check) | Open: policy now covers both cases (2026-12-26) | OPS-011 |
 | 33 | DOC-003 | Out-of-date project files | Technical debt | **Partly done** 2026-12-26; branches remain | — |
+| 34 | OPS-017 | Dependabot pull requests are not tested, and two would break the API | Security/reliability | P1 | Approval |
 
 ## Phase 1: get it safe and live
 
@@ -290,6 +301,21 @@ New, from the store rules read for SEC-012: Apple also asks for a way to filter 
 ### DOC-003 Out-of-date project files
 - **Evidence (confirmed):** `.github/pull_request_template.md` describes `development` and `uat` branches and Swagger, neither of which is used. The README still introduces the app as Milestone 1 (found pets only). The branches `development`, `uat` and `claude/project-thread-s2s522` still exist.
 - **Done when:** both files match the current workflow and product, and Susan has approved deleting the branches.
+
+### OPS-017 Dependabot pull requests are not tested, and two would break the API
+- **Area:** `.github/workflows/ci.yml`, `.github/dependabot.yml`, pull requests 7 to 13.
+- **Evidence (confirmed 2026-12-27):** `ci.yml` runs only on a push to `main`, so none of the seven pull requests has a check. Tried locally, in a copy:
+
+| Pull request | Result | Advice |
+| --- | --- | --- |
+| 7: `aspnet` image 11.0 | The image builds, but the API **doesn't start** (exit 150: it needs .NET 10) | Close |
+| 8: `sdk` image 11.0 | Builds, and gets as far as the settings check | Close, and move to .NET 11 as one planned change |
+| 13: NuGet group | **Doesn't compile** (CS1705): EF Core Design 10.0.16 doesn't match the 10.0.15 that the tests resolve. With Design left at 10.0.10, all 87 API tests pass | Take only the two test packages |
+| 9 to 12: GitHub Actions | Not run. The release notes mainly move them to Node 24. 10, 11 and 12 can be tested by CI. 9 is used only by the Release workflow | Merge after a CI run |
+
+- **Impact:** CI doesn't build the Docker image, so merging 7 would pass every check and then fail to start on Render.
+- **Blockers:** Susan's approval, because it changes CI and dependencies.
+- **Done when:** CI also runs on pull requests and starts the Docker image, Dependabot skips major .NET image versions, EF Core packages stay on matching versions, and the seven pull requests are merged or closed.
 
 ## Status of earlier issues
 

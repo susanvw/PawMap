@@ -70,7 +70,7 @@ Integration requirements:
 
 | Pipeline | Trigger | Steps | Gate |
 | --- | --- | --- | --- |
-| `ci.yml` | Push to `main`, manual | API: `dotnet test` against Postgres 17. App: `npm ci`, type check, lint, tests | Gates Render and `release.yml` |
+| `ci.yml` | Push to `main`, pull requests, manual | API: `dotnet test` against Postgres 17, and the Docker image starts and reaches its database. App: `npm ci`, type check, lint, tests | Gates Render and `release.yml` |
 | Render auto-deploy | Push to `main`, after CI passes (`autoDeployTrigger: checksPass`) | Docker build, start, `Migrate()`, health check `/health` | CI |
 | `release.yml` | Manual only | Matrix android/ios: `npm ci`, `eas build --profile production --non-interactive [--auto-submit]` | CI |
 

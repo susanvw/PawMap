@@ -67,7 +67,7 @@ The app reads its API address from `EXPO_PUBLIC_API_URL`, which `app/eas.json` s
 
 Releases are started by hand (spec 0016): on GitHub, open **Actions > Release > Run workflow**. [`release.yml`](.github/workflows/release.yml) runs all API and app checks, builds both apps on EAS and sends them to TestFlight and the Play internal testing track (as a draft). A push never builds the app, which saves the monthly builds of the free Expo plan.
 
-Every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): API tests, and the app's type check, lint and tests. Render deploys the API only after it passes.
+Every push to `main` and every pull request runs [`ci.yml`](.github/workflows/ci.yml): API tests, a start of the API's Docker image, and the app's type check, lint and tests. Render deploys the API only after it passes.
 
 One-off setup:
 

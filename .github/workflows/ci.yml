@@ -1,9 +1,11 @@
-# Specs 0011 and 0016: every push to main tests the API and checks the app.
+# Specs 0011 and 0016: every push to main and every pull request tests the API, starts its Docker
+# image and checks the app.
 name: CI
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
   workflow_call:
 
@@ -36,6 +38,41 @@ jobs:
         env:
           PAWMAP_TEST_DB: Host=localhost;Port=5433;Username=pawmap;Password=pawmap
         run: dotnet test
+
+  # The tests don't use the Dockerfile, so a wrong base image would only fail on Render (OPS-017).
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pawmap
+          POSTGRES_PASSWORD: pawmap
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U pawmap"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build
+        run: docker build -t pawmap-api api
+      # Placeholder settings: nothing is uploaded, the start only needs them to be there.
+      - name: Start
+        run: |
+          docker run -d --name pawmap-api --network host \
+            -e PORT=8080 \
+            -e DATABASE_URL=postgresql://pawmap:pawmap@localhost:5433/pawmap \
+            -e CLOUDINARY_URL=cloudinary://key:secret@ci \
+            -e NETWORK_HASH_KEY=ci-only \
+            pawmap-api
+          curl --fail --silent --show-error --max-time 5 --retry 15 --retry-delay 2 --retry-all-errors \
+            http://localhost:8080/health/ready
+      - name: Log
+        if: failure()
+        run: docker logs pawmap-api
 
   app:
     runs-on: ubuntu-latest
