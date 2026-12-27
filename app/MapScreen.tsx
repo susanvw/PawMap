@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { useAnnounce } from './announce';
-import { apiFetch, apiFetchWithRetry, LOAD_TIMEOUT_MS } from './api';
-import { boundsQuery, regionBounds, type Bounds } from './bounds';
-import { photoUri, PRIVACY_URL, SUPPORT_URL } from './config';
-import { getDeviceId } from './deviceId';
+import { apiFetchWithRetry, LOAD_TIMEOUT_MS } from './api';
+import { boundsQuery, regionBounds } from './bounds';
 import { describeError } from './errors';
-import { confirmOwnerAction } from './MyReportsScreen';
+import { openAppSettings } from './links';
+import { currentPosition, GOOD_ACCURACY_M } from './location';
+import { PIN_ANCHOR, PIN_OFFSET, PINS } from './pins';
+import ReportDetails from './ReportDetails';
+import ReportList from './ReportList';
 import {
-  isOwnReport,
+  deviceHeaders,
   loadMyReports,
   onOwnReportsChanged,
   onReportRemoved,
   ownReportsLoaded,
   reportTitle,
+  timeAgo,
   type Report,
   type ReportKind,
   type Species,
 } from './reports';
 import { colors, MIN_TOUCH } from './theme';
 
-type FoundPet = Report;
 type KindFilter = 'All' | ReportKind;
 type SpeciesFilter = 'All' | Species;
 
@@ -43,123 +45,131 @@ const SPECIES_FILTERS: { key: SpeciesFilter; label: string }[] = [
 const CLOSE_DELTA = 0.05;
 const WORLD_REGION: Region = { latitude: 20, longitude: 0, latitudeDelta: 120, longitudeDelta: 180 };
 const BOUNDS_DEBOUNCE_MS = 500;
-
-const FLAG_REASONS: { key: string; label: string }[] = [
-  { key: 'Spam', label: 'Spam or fake' },
-  { key: 'Inappropriate', label: 'Inappropriate photo' },
-  { key: 'WrongLocation', label: 'Wrong location' },
-  { key: 'Other', label: 'Other' },
-];
-
-function timeAgo(iso: string) {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
-}
-
-// Lost and found pins differ in symbol as well as colour (spec 0015). The tip marks the spot:
-// Google Maps uses the anchor, Apple Maps the offset from the image's centre.
-const PINS = {
-  Lost: require('./assets/pin-lost.png'),
-  Found: require('./assets/pin-found.png'),
-};
-const PIN_ANCHOR = { x: 0.5, y: 1 };
-const PIN_OFFSET = { x: 0, y: -21 };
+// "Search a wider area" makes the area this many times as wide and high (spec 0018).
+const WIDEN = 4;
+const MAX_POSITION_AGE_MS = 60_000;
 
 export default function MapScreen({ active }: { active: boolean }) {
   const insets = useSafeAreaInsets();
   const map = useRef<MapView>(null);
 
-  const [pets, setPets] = useState<FoundPet[]>([]);
+  const [pets, setPets] = useState<Report[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [error, setError] = useState(false);
-  const [selectedPet, setSelectedPet] = useState<FoundPet | null>(null);
-  const [photoFailed, setPhotoFailed] = useState(false);
+  const [error, setError] = useState<{ title: string; body: string } | null>(null);
+  const [selectedPet, setSelectedPet] = useState<Report | null>(null);
   const [kindFilter, setKindFilter] = useState<KindFilter>('All');
   const [speciesFilter, setSpeciesFilter] = useState<SpeciesFilter>('All');
+  const [showList, setShowList] = useState(false);
+  const [region, setRegion] = useState<Region>(WORLD_REGION);
+  const [locating, setLocating] = useState(false);
   const [, setOwnVersion] = useState(0);
-  const filters = useRef({ kind: kindFilter, species: speciesFilter });
-  filters.current = { kind: kindFilter, species: speciesFilter };
 
-  const bounds = useRef<Bounds>(regionBounds(WORLD_REGION));
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const request = useRef(0);
+  const request = useRef<AbortController | null>(null);
   const centred = useRef(false);
 
-  const recenter = useCallback((latitude: number, longitude: number) => {
-    const region = { latitude, longitude, latitudeDelta: CLOSE_DELTA, longitudeDelta: CLOSE_DELTA };
+  const moveTo = useCallback((next: Region) => {
     // Jump instead of flying there when the phone is set to reduce motion (spec 0015).
     AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
-      .then((reduceMotion) => map.current?.animateToRegion(region, reduceMotion ? 0 : 500));
+      .then((reduceMotion) => map.current?.animateToRegion(next, reduceMotion ? 0 : 500));
   }, []);
 
+  const recenter = useCallback(
+    (latitude: number, longitude: number) => {
+      centred.current = true;
+      moveTo({ latitude, longitude, latitudeDelta: CLOSE_DELTA, longitudeDelta: CLOSE_DELTA });
+    },
+    [moveTo],
+  );
+
   const loadPets = useCallback(async () => {
-    const id = ++request.current;
-    setError(false);
+    // The map moved or a filter changed: the older request is no longer useful (spec 0016).
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setError(null);
     setLoading(true);
     setSlow(false);
     try {
-      const { kind, species } = filters.current;
       const filterQuery =
-        (kind !== 'All' ? `&kind=${kind}` : '') + (species !== 'All' ? `&species=${species}` : '');
+        (kindFilter !== 'All' ? `&kind=${kindFilter}` : '') +
+        (speciesFilter !== 'All' ? `&species=${speciesFilter}` : '');
+      // The device id leaves out hidden posters (spec 0017). The map still works without it.
+      const headers = await deviceHeaders().catch(() => ({}));
       const response = await apiFetchWithRetry(
-        `/found-pets?${boundsQuery(bounds.current)}${filterQuery}`,
-        {},
-        { timeoutMs: LOAD_TIMEOUT_MS, onSlow: () => id === request.current && setSlow(true) },
+        `/found-pets?${boundsQuery(regionBounds(region))}${filterQuery}`,
+        { headers },
+        { timeoutMs: LOAD_TIMEOUT_MS, onSlow: () => !signal.aborted && setSlow(true), signal },
       );
-      const results: FoundPet[] = await response.json();
-      if (id !== request.current) return; // A newer request (the map moved) wins.
+      const results: Report[] = await response.json();
+      if (signal.aborted) return;
       setPets(results);
       setTruncated(response.headers.get('X-Truncated') === 'true');
       setLoadedOnce(true);
       // With no location to centre on, open on the newest report (spec 0009, criterion 1).
-      if (!centred.current && results.length > 0) {
-        centred.current = true;
-        recenter(results[0].latitude, results[0].longitude);
-      }
-    } catch {
-      if (id === request.current) setError(true);
+      if (!centred.current && results.length > 0) recenter(results[0].latitude, results[0].longitude);
+    } catch (e) {
+      if (!signal.aborted) setError(describeError(e, 'map'));
     } finally {
-      if (id === request.current) {
+      if (!signal.aborted) {
         setLoading(false);
         setSlow(false);
       }
     }
-  }, [recenter]);
+  }, [kindFilter, speciesFilter, region, recenter]);
 
-  // Centre on the user if location permission was already given (the Report tab asks for it).
+  // The latest version, for callbacks and effects that shouldn't run again whenever it changes.
+  const latestLoad = useRef(loadPets);
+  useEffect(() => {
+    latestLoad.current = loadPets;
+  }, [loadPets]);
+
+  /** Centres on the user. Asks for permission only when they pressed the button. */
   const centreOnUser = useCallback(
-    async (askIfNeeded: boolean) => {
+    async (askIfNeeded: boolean): Promise<'done' | 'denied' | 'failed'> => {
       try {
         let { status } = await Location.getForegroundPermissionsAsync();
         if (status !== 'granted' && askIfNeeded) {
           status = (await Location.requestForegroundPermissionsAsync()).status;
         }
-        if (status !== 'granted') return false;
-        const position =
-          (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync());
-        centred.current = true;
-        recenter(position.coords.latitude, position.coords.longitude);
-        return true;
+        if (status !== 'granted') return 'denied';
+        const recent = await Location.getLastKnownPositionAsync({
+          maxAge: MAX_POSITION_AGE_MS,
+          requiredAccuracy: GOOD_ACCURACY_M * 10, // Plenty for centring a map.
+        });
+        const { latitude, longitude } = recent?.coords ?? (await currentPosition());
+        recenter(latitude, longitude);
+        return 'done';
       } catch {
-        return false;
+        return 'failed';
       }
     },
     [recenter],
   );
 
-  function onRegionChangeComplete(region: Region) {
-    bounds.current = regionBounds(region);
+  async function onLocatePress() {
+    setLocating(true);
+    const result = await centreOnUser(true);
+    setLocating(false);
+    if (result === 'denied') {
+      Alert.alert('Location access is off', 'Turn on location for PawMap in Settings to see pets near you.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: openAppSettings },
+      ]);
+    } else if (result === 'failed') {
+      Alert.alert('Couldn’t find your location', 'Check that location is on, move near a window or outside, and try again.');
+    }
+  }
+
+  function onRegionChangeComplete(next: Region) {
+    setRegion(next);
     clearTimeout(debounce.current);
-    debounce.current = setTimeout(loadPets, BOUNDS_DEBOUNCE_MS);
+    debounce.current = setTimeout(() => latestLoad.current(), BOUNDS_DEBOUNCE_MS);
   }
 
   function onMapReady() {
@@ -167,6 +177,20 @@ export default function MapScreen({ active }: { active: boolean }) {
     centreOnUser(false);
     // Learn which reports are ours, for the owner actions in the details sheet (spec 0013).
     loadMyReports().catch(() => {});
+  }
+
+  function widen() {
+    moveTo({
+      ...region,
+      latitudeDelta: Math.min(region.latitudeDelta * WIDEN, WORLD_REGION.latitudeDelta),
+      longitudeDelta: Math.min(region.longitudeDelta * WIDEN, WORLD_REGION.longitudeDelta),
+    });
+  }
+
+  function onPosterHidden(report: Report) {
+    setSelectedPet(null);
+    setPets((current) => current.filter((p) => p.id !== report.id));
+    loadPets(); // Only the server knows which other reports are theirs.
   }
 
   useEffect(() => onOwnReportsChanged(() => setOwnVersion((v) => v + 1)), []);
@@ -178,8 +202,8 @@ export default function MapScreen({ active }: { active: boolean }) {
       firstFilterRender.current = false;
       return;
     }
-    loadPets();
-  }, [kindFilter, speciesFilter, loadPets]);
+    latestLoad.current();
+  }, [kindFilter, speciesFilter]);
 
   // Marked reunited or deleted, here or in My reports: take the pin away at once.
   useEffect(
@@ -192,63 +216,81 @@ export default function MapScreen({ active }: { active: boolean }) {
   );
 
   // Refresh whenever the tab is shown so new reports appear.
+  const refresh = useRef(() => {});
   useEffect(() => {
-    if (active && loadedOnce) loadPets();
-    // Try again if the first attempt to find our own reports failed (spec 0015).
-    if (active && loadedOnce && !ownReportsLoaded()) loadMyReports().catch(() => {});
-    // Only when the tab becomes active, not on every load.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    refresh.current = () => {
+      if (!loadedOnce) return;
+      loadPets();
+      // Try again if the first attempt to find our own reports failed (spec 0015).
+      if (!ownReportsLoaded()) loadMyReports().catch(() => {});
+    };
+  }, [loadedOnce, loadPets]);
+  useEffect(() => {
+    if (active) refresh.current();
   }, [active]);
 
-  useEffect(() => () => clearTimeout(debounce.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(debounce.current);
+      request.current?.abort();
+    },
+    [],
+  );
 
-  useEffect(() => {
-    setPhotoFailed(false);
-  }, [selectedPet]);
-
-  const firstLoadFailed = error && !loadedOnce;
+  const firstLoadFailed = error !== null && !loadedOnce;
 
   let banner: string | null = null;
   if (loading) banner = slow ? 'Connecting to PawMap… this can take up to a minute.' : 'Loading reports…';
-  else if (error) banner = 'Couldn’t refresh — showing the last loaded reports.';
+  else if (error) banner = `Couldn’t refresh, so these are the last loaded reports. ${error.body}`;
   else if (loadedOnce && pets.length === 0) banner = 'No matching pets reported here recently.';
-  else if (truncated) banner = `Showing the newest ${pets.length} reports. Zoom in to see more.`;
+  else if (truncated) banner = `Showing the newest ${pets.length} reports. ${showList ? 'Use the filters' : 'Zoom in'} to see more.`;
 
   // "Loading reports…" comes up on every pan, so only the messages that say something new are read out.
-  const spoken = firstLoadFailed ? 'Couldn’t load the map' : loading && !slow ? null : banner;
+  const spoken = firstLoadFailed ? `${error.title}. ${error.body}` : loading && !slow ? null : banner;
   useAnnounce(active ? spoken : null);
+  // The list says this itself.
+  const shownBanner = showList && !loading && !error && pets.length === 0 ? null : banner;
 
   return (
     <View style={styles.container}>
-      <MapView
-        ref={map}
+      <View
         style={StyleSheet.absoluteFill}
-        initialRegion={WORLD_REGION}
-        onMapReady={onMapReady}
-        onRegionChangeComplete={onRegionChangeComplete}
-        showsUserLocation
-        showsMyLocationButton={false}
-        toolbarEnabled={false}
-        accessibilityLabel="Map of lost and found pets"
+        // The list covers the map, so screen readers skip it.
+        accessibilityElementsHidden={showList}
+        importantForAccessibility={showList ? 'no-hide-descendants' : 'auto'}
       >
-        {pets.map((pet) => (
-          <Marker
-            key={pet.id}
-            coordinate={{ latitude: pet.latitude, longitude: pet.longitude }}
-            image={PINS[pet.kind]}
-            anchor={PIN_ANCHOR}
-            centerOffset={PIN_OFFSET}
-            onPress={() => setSelectedPet(pet)}
-            accessibilityLabel={`${reportTitle(pet)}, reported ${timeAgo(pet.createdAt).toLowerCase()}`}
-            tracksViewChanges={false}
-          />
-        ))}
-      </MapView>
+        <MapView
+          ref={map}
+          style={StyleSheet.absoluteFill}
+          initialRegion={WORLD_REGION}
+          onMapReady={onMapReady}
+          onRegionChangeComplete={onRegionChangeComplete}
+          showsUserLocation
+          showsMyLocationButton={false}
+          toolbarEnabled={false}
+          accessibilityLabel="Map of lost and found pets"
+        >
+          {pets.map((pet) => (
+            <Marker
+              key={pet.id}
+              coordinate={{ latitude: pet.latitude, longitude: pet.longitude }}
+              image={PINS[pet.kind]}
+              anchor={PIN_ANCHOR}
+              centerOffset={PIN_OFFSET}
+              onPress={() => setSelectedPet(pet)}
+              accessibilityLabel={`${reportTitle(pet)}, reported ${timeAgo(pet.createdAt).toLowerCase()}`}
+              tracksViewChanges={false}
+            />
+          ))}
+        </MapView>
+      </View>
 
-      {firstLoadFailed && (
+      {firstLoadFailed ? (
         <View style={[StyleSheet.absoluteFill, styles.centered]}>
-          <Text style={styles.stateTitle}>Couldn’t load the map</Text>
-          <Text style={styles.stateBody}>Check your connection and try again.</Text>
+          <Text style={styles.stateTitle} accessibilityRole="header">
+            {error.title}
+          </Text>
+          <Text style={styles.stateBody}>{error.body}</Text>
           <Pressable
             style={styles.retryButton}
             onPress={loadPets}
@@ -258,105 +300,57 @@ export default function MapScreen({ active }: { active: boolean }) {
             <Text style={styles.retryButtonText}>Retry</Text>
           </Pressable>
         </View>
-      )}
-
-      {!firstLoadFailed && (
-        <View style={[styles.filterArea, { top: insets.top + 8 }]} pointerEvents="box-none">
-          <FilterRow options={KIND_FILTERS} value={kindFilter} onChange={setKindFilter} label="Show" />
-          <FilterRow options={SPECIES_FILTERS} value={speciesFilter} onChange={setSpeciesFilter} label="Species" />
-          {/* Under the chips, so it moves down when large text makes them wrap (spec 0015). */}
-          {banner && (
-            <View style={styles.banner} accessibilityLiveRegion="polite" pointerEvents="none">
-              {loading && <ActivityIndicator size="small" color={colors.onPrimary} />}
-              <Text style={styles.bannerText}>{banner}</Text>
+      ) : (
+        <>
+          <View
+            style={[styles.overlay, showList && styles.overlayList, { paddingTop: insets.top + 8 }]}
+            pointerEvents="box-none"
+          >
+            <View style={styles.filterArea} pointerEvents="box-none">
+              <FilterRow options={KIND_FILTERS} value={kindFilter} onChange={setKindFilter} label="Show" />
+              <FilterRow options={SPECIES_FILTERS} value={speciesFilter} onChange={setSpeciesFilter} label="Species" />
+              {/* Under the chips, so it moves down when large text makes them wrap (spec 0015). */}
+              {shownBanner && (
+                <View style={styles.banner} accessibilityLiveRegion="polite" pointerEvents="none">
+                  {loading && <ActivityIndicator size="small" color={colors.onPrimary} />}
+                  <Text style={styles.bannerText}>{shownBanner}</Text>
+                </View>
+              )}
             </View>
-          )}
-        </View>
-      )}
-
-      <Pressable
-        style={[styles.locateButton, { bottom: 16 }]}
-        onPress={() => centreOnUser(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Show my location"
-      >
-        <Text style={styles.locateButtonText}>◎ My location</Text>
-      </Pressable>
-
-      <Modal
-        visible={selectedPet !== null}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setSelectedPet(null)}
-      >
-        {selectedPet && (
-          <ScrollView contentContainerStyle={styles.details}>
-            <View style={styles.detailsHeader}>
-              <Text
-                style={[styles.detailsSpecies, selectedPet.kind === 'Lost' && styles.lostText]}
-                accessibilityRole="header"
-              >
-                {reportTitle(selectedPet)}
-              </Text>
-              <Pressable
-                onPress={() => setSelectedPet(null)}
-                style={styles.touch}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Text style={styles.closeX}>✕</Text>
-              </Pressable>
-            </View>
-            {photoFailed ? (
-              <View style={[styles.detailsPhoto, styles.photoFallback]}>
-                <Text style={styles.stateBody}>Photo unavailable</Text>
-              </View>
-            ) : (
-              <Image
-                source={{ uri: photoUri(selectedPet.photoUrl) }}
-                style={styles.detailsPhoto}
-                onError={() => setPhotoFailed(true)}
-                accessibilityLabel={`Photo of the ${selectedPet.kind.toLowerCase()} ${selectedPet.species.toLowerCase()}`}
+            {showList && (
+              <ReportList
+                reports={pets}
+                loading={loading}
+                onOpen={setSelectedPet}
+                onWiden={region.latitudeDelta < WORLD_REGION.latitudeDelta * 0.8 ? widen : undefined}
               />
             )}
-            {selectedPet.comment && <Text style={styles.detailsComment}>{selectedPet.comment}</Text>}
-            <Text style={styles.detailsTimestamp}>
-              Reported {timeAgo(selectedPet.createdAt)} ·{' '}
-              {new Date(selectedPet.createdAt).toLocaleString()}
-            </Text>
-            <ContactButtons pet={selectedPet} />
-            {isOwnReport(selectedPet.id) ? (
-              <View style={styles.ownerRow}>
-                <Text style={styles.detailsTimestamp}>You posted this report.</Text>
-                <Pressable onPress={() => confirmOwnerAction('reunited', selectedPet)} accessibilityRole="button" style={styles.touch}>
-                  <Text style={styles.link}>Mark reunited</Text>
-                </Pressable>
-                <Pressable onPress={() => confirmOwnerAction('delete', selectedPet)} accessibilityRole="button" style={styles.touch}>
-                  <Text style={[styles.link, styles.deleteText]}>Delete</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <ReportProblem petId={selectedPet.id} />
-            )}
-            <View style={styles.ownerRow}>
-              <Pressable onPress={() => Linking.openURL(SUPPORT_URL)} accessibilityRole="link" style={styles.touch}>
-                <Text style={styles.privacyLink}>Help</Text>
-              </Pressable>
-              <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={styles.touch}>
-                <Text style={styles.privacyLink}>Privacy</Text>
-              </Pressable>
-            </View>
+          </View>
+
+          <View style={styles.bottomRow} pointerEvents="box-none">
             <Pressable
-              style={[styles.closeButton, { marginBottom: insets.bottom }]}
-              onPress={() => setSelectedPet(null)}
+              style={styles.floatingButton}
+              onPress={() => setShowList((v) => !v)}
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={showList ? 'Show the map' : 'Show reports as a list'}
             >
-              <Text style={styles.closeButtonText}>Close</Text>
+              <Text style={styles.floatingButtonText}>{showList ? 'Map' : 'List'}</Text>
             </Pressable>
-          </ScrollView>
-        )}
-      </Modal>
+            <Pressable
+              style={styles.floatingButton}
+              onPress={onLocatePress}
+              disabled={locating}
+              accessibilityRole="button"
+              accessibilityLabel="Show my location"
+              accessibilityState={{ busy: locating, disabled: locating }}
+            >
+              <Text style={styles.floatingButtonText}>{locating ? 'Locating…' : '◎ My location'}</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+
+      <ReportDetails report={selectedPet} onClose={() => setSelectedPet(null)} onPosterHidden={onPosterHidden} />
     </View>
   );
 }
@@ -393,131 +387,9 @@ function FilterRow<T extends string>({
   );
 }
 
-async function openContact(label: string, url: string) {
-  try {
-    await Linking.openURL(url);
-  } catch {
-    Alert.alert(`Can’t ${label.toLowerCase()} from this device`, 'There’s no app set up for that here.');
-  }
-}
-
-/** Call, text or email the person who posted (spec 0014). */
-function ContactButtons({ pet }: { pet: FoundPet }) {
-  const subject = `About the ${pet.kind.toLowerCase()} ${pet.species.toLowerCase()} on PawMap`;
-  if (!pet.contactPhone && !pet.contactEmail) {
-    return (
-      <Text style={styles.detailsTimestamp}>
-        No contact details. Check back here or with local shelters.
-      </Text>
-    );
-  }
-  const phone = pet.contactPhone?.replace(/[^0-9+]/g, '');
-  const buttons: { label: string; url: string }[] = [];
-  if (phone) {
-    buttons.push({ label: 'Call', url: `tel:${phone}` });
-    buttons.push({ label: 'Text', url: `sms:${phone}` });
-  }
-  if (pet.contactEmail) {
-    buttons.push({
-      label: 'Email',
-      url: `mailto:${pet.contactEmail}?subject=${encodeURIComponent(subject)}`,
-    });
-  }
-  return (
-    <View style={styles.contactRow}>
-      {buttons.map((b) => (
-        <Pressable
-          key={b.label}
-          style={styles.contactButton}
-          onPress={() => openContact(b.label, b.url)}
-          accessibilityRole="button"
-          accessibilityLabel={`${b.label} the person who posted`}
-        >
-          <Text style={styles.contactButtonText}>{b.label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-/** "Report a problem" on a report (spec 0007). */
-function ReportProblem({ petId }: { petId: number }) {
-  const [state, setState] = useState<'idle' | 'choosing' | 'sending' | 'sent'>('idle');
-  const [errorText, setErrorText] = useState<string | null>(null);
-
-  useAnnounce(state === 'sent' ? 'Thanks for letting us know. We’ll review this report.' : errorText);
-
-  useEffect(() => {
-    setState('idle');
-    setErrorText(null);
-  }, [petId]);
-
-  async function send(reason: string) {
-    setState('sending');
-    setErrorText(null);
-    try {
-      await apiFetch(
-        `/found-pets/${petId}/flags`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason, deviceId: await getDeviceId() }),
-        },
-        { timeoutMs: LOAD_TIMEOUT_MS },
-      );
-      setState('sent');
-    } catch (error) {
-      setErrorText(describeError(error, 'flag').body);
-      setState('choosing');
-    }
-  }
-
-  if (state === 'sent') {
-    return (
-      <Text style={styles.detailsTimestamp} accessibilityLiveRegion="polite">
-        Thanks for letting us know. We’ll review this report.
-      </Text>
-    );
-  }
-
-  if (state === 'idle') {
-    return (
-      <Pressable onPress={() => setState('choosing')} accessibilityRole="button" style={styles.touch}>
-        <Text style={styles.link}>Report a problem</Text>
-      </Pressable>
-    );
-  }
-
-  return (
-    <View style={styles.flagBox}>
-      <Text style={styles.flagTitle}>What’s wrong with this report?</Text>
-      {FLAG_REASONS.map((r) => (
-        <Pressable
-          key={r.key}
-          style={styles.flagOption}
-          onPress={() => send(r.key)}
-          disabled={state === 'sending'}
-          accessibilityRole="button"
-          accessibilityLabel={r.label}
-        >
-          <Text style={styles.flagOptionText}>{r.label}</Text>
-        </Pressable>
-      ))}
-      {state === 'sending' && <ActivityIndicator />}
-      {errorText && <Text style={styles.flagError}>{errorText}</Text>}
-      <Pressable onPress={() => setState('idle')} accessibilityRole="button" style={styles.touch}>
-        <Text style={styles.link}>Cancel</Text>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  filterArea: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    gap: 8,
+  container: {
+    flex: 1,
   },
   filterRow: {
     flexDirection: 'row',
@@ -548,105 +420,6 @@ const styles = StyleSheet.create({
   chipTextSelected: {
     color: colors.onPrimary,
     fontWeight: '600',
-  },
-  lostText: {
-    color: colors.lost,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  contactButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  contactButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  ownerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 16,
-  },
-  deleteText: {
-    color: colors.error,
-  },
-  privacyLink: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    textDecorationLine: 'underline',
-  },
-  touch: {
-    minHeight: MIN_TOUCH,
-    minWidth: MIN_TOUCH,
-    justifyContent: 'center',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  locateButton: {
-    position: 'absolute',
-    right: 16,
-    backgroundColor: colors.background,
-    borderRadius: 24,
-    minHeight: MIN_TOUCH,
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  locateButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  link: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  flagBox: {
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  flagTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  flagOption: {
-    minHeight: MIN_TOUCH,
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  flagOptionText: {
-    fontSize: 15,
-    color: colors.text,
-  },
-  flagError: {
-    fontSize: 14,
-    color: colors.error,
-  },
-  container: {
-    flex: 1,
   },
   centered: {
     flex: 1,
@@ -693,54 +466,44 @@ const styles = StyleSheet.create({
     color: colors.onPrimary,
     fontSize: 14,
   },
-  details: {
-    flexGrow: 1,
-    padding: 24,
-    gap: 12,
+  overlay: {
+    ...StyleSheet.absoluteFill,
+  },
+  overlayList: {
     backgroundColor: colors.background,
   },
-  detailsHeader: {
+  filterArea: {
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  bottomRow: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 16,
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  closeX: {
-    fontSize: 22,
-    color: colors.textSecondary,
-  },
-  detailsPhoto: {
-    width: '100%',
-    height: 280,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-  },
-  photoFallback: {
+  floatingButton: {
+    minWidth: MIN_TOUCH,
     alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: 24,
+    minHeight: MIN_TOUCH,
     justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  detailsSpecies: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  detailsComment: {
-    fontSize: 16,
-    color: colors.text,
-  },
-  detailsTimestamp: {
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-  closeButton: {
-    marginTop: 'auto',
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    color: colors.onPrimary,
-    fontSize: 18,
-    fontWeight: '700',
+  floatingButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.primary,
   },
 });

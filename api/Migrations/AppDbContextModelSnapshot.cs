@@ -21,6 +21,30 @@ namespace PawMap.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BlockedPoster", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeviceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceHash")
+                        .IsUnique();
+
+                    b.ToTable("BlockedPosters");
+                });
+
             modelBuilder.Entity("FoundPet", b =>
                 {
                     b.Property<int>("Id")
@@ -107,6 +131,24 @@ namespace PawMap.Api.Migrations
 
                             t.HasCheckConstraint("CK_FoundPets_Status", "\"Status\" IN ('Open', 'Reunited')");
                         });
+                });
+
+            modelBuilder.Entity("HiddenPoster", b =>
+                {
+                    b.Property<string>("ViewerHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("PosterHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ViewerHash", "PosterHash");
+
+                    b.ToTable("HiddenPosters");
                 });
 
             modelBuilder.Entity("ReportFlag", b =>

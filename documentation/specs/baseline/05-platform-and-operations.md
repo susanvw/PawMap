@@ -4,6 +4,8 @@
 - **Evidence:** `render.yaml`, `api/Dockerfile`, `api/Program.cs`, `api/Database.cs`, `docker-compose.yml`, `.github/workflows/*`, `app/eas.json`, `app/app.config.js`, README.
 
 > **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+>
+> **Updated 2026-12-26** for [0016](../0016-backlog-remediation.md), [0017](../0017-block-posters-and-terms.md) and [0018](../0018-report-list.md). Tests named `screens.test.tsx` are now in `ReportScreen.test.tsx` and `MapScreen.test.tsx`.
 
 ## 1. Environments
 
@@ -29,6 +31,7 @@ There is no staging environment: preview builds talk to production data (Q-12).
 | `PORT` | Render | No | — | Listen on `0.0.0.0:$PORT`; else `ASPNETCORE_HTTP_PORTS=8080` (Dockerfile) |
 | `RateLimits:*` | env | No | 5 / 20 / 120 / 10 / 30 | Spec 0006, 0013 |
 | `Moderation:AutoHideFlagCount` | env | No | 3 | Spec 0007 |
+| `Moderation:AlertWebhookUrl` | env (secret) | No | none → log only | Spec 0016 |
 | `FoundPetsList:MaxResults`, `DefaultDays`, `LostDefaultDays` | env | No | 200 / 30 / 60 | Specs 0009, 0012 |
 | `ForwardedHeaders:ForwardLimit` | env | No | 1 | Spec 0006 |
 | `EXPO_PUBLIC_API_URL` | `eas.json` | Yes for builds | LAN IP | App API base |
@@ -43,14 +46,15 @@ There is no staging environment: preview builds talk to production data (Q-12).
 | ID | Provider | Purpose | Data exchanged | Auth | Failure behaviour (verified) | Timeouts / retries |
 | --- | --- | --- | --- | --- | --- | --- |
 | INT-RENDER | Render | Hosts the API; TLS termination; health checks | All API traffic | Dashboard | Free tier sleeps ~15 min idle; first request ~1 min (spec 0005) | n/a |
-| INT-NEON | Neon Postgres | Reports and flags | All report data | Connection string with password | Unhandled exception → 500; startup migration failure stops the app | Npgsql defaults; no retry strategy (`EnableRetryOnFailure` not set) |
+| INT-NEON | Neon Postgres | Reports and flags | All report data | Connection string with password | Unhandled exception → 500; startup migration failure ends the process with code 1 | Npgsql defaults; up to 3 retries on connection failures (0016) |
 | INT-CLOUD | Cloudinary | Store, serve and delete photos | Photo bytes, public id | `CLOUDINARY_URL` (key + secret) | Upload or delete error → `InvalidOperationException` → 500; create leaves nothing, delete keeps the row | SDK defaults; uploads can be cancelled |
 | INT-MAPS-IOS | Apple Maps | Map tiles on iOS | Map viewport (by the OS) | None | Native | n/a |
 | INT-MAPS-AND | Google Maps SDK for Android | Map tiles | Map viewport | API key restricted to package + SHA-1 (spec 0010) | Without key: blank map (not handled in app) | n/a |
 | INT-EAS | Expo EAS Build/Submit | Builds and store submission | Source, credentials | `EXPO_TOKEN`, ASC key | Workflow fails | n/a |
 | INT-STORES | Google Play, App Store Connect | Distribution | Builds, listing | Service account / ASC key | — | — |
 | INT-WEB | svwdesign.com | Legal and help pages | None (links) | — | Browser shows error | — |
-| INT-OS | `tel:`, `sms:`, `mailto:` | Contact | Phone/email | — | Errors swallowed | — |
+| INT-OS | `tel:`, `sms:`, `mailto:` | Contact | Phone/email | — | A message says so | — |
+| INT-ALERT | Slack, Discord or similar webhook | Tell the operator about hidden reports | Report id only | Secret address | 3 tries, then an error in the log | 10 s |
 
 Integration requirements:
 
@@ -66,20 +70,18 @@ Integration requirements:
 
 | Pipeline | Trigger | Steps | Gate |
 | --- | --- | --- | --- |
-| `ci.yml` | Push to `main`, manual | API: `dotnet test` against Postgres 17. App: `npm ci`, `tsc --noEmit`, `npm test` | Gates Render and `release.yml` |
+| `ci.yml` | Push to `main`, manual | API: `dotnet test` against Postgres 17. App: `npm ci`, type check, lint, tests | Gates Render and `release.yml` |
 | Render auto-deploy | Push to `main`, after CI passes (`autoDeployTrigger: checksPass`) | Docker build, start, `Migrate()`, health check `/health` | CI |
-| `app/.eas/workflows/publish-main.yml` | Push to `main` changing `app/**` (Expo GitHub App), manual | Type check and tests, then build and submit iOS and Android (`production` profile) | App checks only; not gated on the API tests |
-| `release.yml` | Tag `release-*`, manual (any ref) | Matrix android/ios: `npm ci`, `eas build --profile production --non-interactive [--auto-submit]` | CI |
+| `release.yml` | Manual only | Matrix android/ios: `npm ci`, `eas build --profile production --non-interactive [--auto-submit]` | CI |
 
 | ID | Requirement | Class | Pri | Evidence |
 | --- | --- | --- | --- | --- |
 | OPS-REQ-001 | Every push to `main` shall run the API tests and the app type check. | D·V | Must | 0011 AC5 |
-| OPS-REQ-002 | A `release-*` tag shall build both apps on EAS and submit Android to the internal track (draft) and iOS to TestFlight. | D (`release.yml` has never run: `EXPO_TOKEN` not set) | Must | 0011 AC4, AC6 |
-| OPS-REQ-007 | A push to `main` that changes `app/**` shall type-check, build and submit both apps to the same tracks. | D (not yet run) | Must | 0011 AC6 |
+| OPS-REQ-002 | The **Release** workflow, started by hand, shall run all checks, build both apps on EAS and submit Android to the internal track (draft) and iOS to TestFlight. | D (`release.yml` has never run: `EXPO_TOKEN` not set) | Must | 0011 AC4, AC6 |
 | OPS-REQ-003 | The API shall deploy to production only after CI passes. | D·V | Should | 0015 AC27; `autoDeployTrigger: checksPass` (OPS-001 fixed) |
 | OPS-REQ-004 | Migrations shall run once per deploy and be compatible with the previous version. | I | Should | DATA-REQ-011 |
-| OPS-REQ-005 | Dependencies (NuGet, npm, Actions) shall be pinned or locked, and checked for known vulnerabilities. | I | Should | Not met: OPS-016 |
-| OPS-REQ-006 | The health check shall reflect database availability [or stay liveness-only]. | O | Could | `/health` is liveness only |
+| OPS-REQ-005 | Dependencies (NuGet, npm, Actions) shall be pinned or locked, and checked for known vulnerabilities. | I | Should | Locked and pinned; Dependabot proposes updates. Security alerts must be switched on in GitHub (OPS-016) |
+| OPS-REQ-006 | The health check shall stay liveness-only, with a separate readiness check for the database. | D·V | Could | 0016 AC20; `/health`, `/health/ready` |
 
 ## 5. Observability
 
@@ -87,6 +89,6 @@ Integration requirements:
 | --- | --- | --- | --- |
 | API logs | Default console logging; rate-limit warnings with IP | Structured logs with request id, no PII beyond IP | I |
 | Unhandled exceptions | Logged; problem details with a trace id | Problem details + correlation id (API-FR-071) | D·V |
-| Metrics / alerting | A log warning when a report is hidden; no alerts | Alert on 5xx rate, auto-hidden reports, quota use | O (OPS-012, OPS-015) |
+| Metrics / alerting | A message when a report is hidden (0016); nothing else | Alert on 5xx rate and quota use | O (OPS-015) |
 | App crash reporting | None (0011 out of scope) | Decide on a crash reporter compatible with the privacy policy | O (Q-13) |
 | Audit trail | `ReviewedAt` only; no record of who/when deleted | Admin action log | O |

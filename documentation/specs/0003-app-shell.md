@@ -1,6 +1,7 @@
 # 0003: App shell, navigation and accessibility
 
 - **Status:** Implemented
+- **Later changes:** [0018](0018-report-list.md) adds a list to the Map tab.
 - **Author / date:** Written after the fact, 2026-12-08, from the existing code
 - **Approved by / date:** Susan (Milestone 1)
 - **Milestone:** 1

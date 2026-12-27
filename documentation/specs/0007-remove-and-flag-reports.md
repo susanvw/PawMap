@@ -1,7 +1,7 @@
 # 0007: Remove and flag reports
 
 - **Status:** Implemented
-- **Later changes:** [0015](0015-audit-remediation.md) counts different networks instead of devices, and stores only hashes. Telling the operator is OPS-012 in the [backlog](../backlog.md).
+- **Later changes:** [0015](0015-audit-remediation.md) counts different networks instead of devices, and stores only hashes. Telling the operator is OPS-012 in the [backlog](../backlog.md). [0016](0016-backlog-remediation.md) sends a message when a report is hidden (OPS-012, done), and [0017](0017-block-posters-and-terms.md) adds blocking.
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness

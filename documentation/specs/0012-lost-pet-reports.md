@@ -1,7 +1,7 @@
 # 0012: Lost-pet reports
 
 - **Status:** Implemented
-- **Later changes:** [0015](0015-audit-remediation.md) added pin symbols and fresh positions. Open: BUG-007 and UX-008 in the [backlog](../backlog.md).
+- **Later changes:** [0015](0015-audit-remediation.md) added pin symbols and fresh positions. Open: BUG-007 and UX-008 in the [backlog](../backlog.md). Both are fixed by [0016](0016-backlog-remediation.md), which replaces "defaults to the current position" in criterion 4: a lost pet has no pin until the owner chooses a place.
 - **Author / date:** Claude, 2026-12-11
 - **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)

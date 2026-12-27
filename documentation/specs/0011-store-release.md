@@ -1,7 +1,7 @@
 # 0011: Store release and CI
 
 - **Status:** Implemented
-- **Later changes:** on 2026-12-25 the website pages were not published (OPS-005) and no Android build had reached Play (OPS-011). See the [backlog](../backlog.md).
+- **Later changes:** on 2026-12-25 the website pages were not published (OPS-005) and no Android build had reached Play (OPS-011). See the [backlog](../backlog.md). [0016](0016-backlog-remediation.md) keeps one release path, started by hand (criterion 6), and [0017](0017-block-posters-and-terms.md) adds a terms page.
 - **Author / date:** Claude, 2026-12-11
 - **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** Launch readiness

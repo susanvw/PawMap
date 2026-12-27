@@ -5,6 +5,8 @@
 - **Evidence:** `api/Program.cs`, `api/FoundPetEndpoints.cs`, `api/AdminEndpoints.cs`, `api/RateLimiting.cs`, `api/FoundPet.cs`, `api/ReportFlag.cs`, `api/PawMapOptions.cs`, `api.Tests/*`.
 
 > **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+>
+> **Updated 2026-12-26** for [0016](../0016-backlog-remediation.md), [0017](../0017-block-posters-and-terms.md) and [0018](../0018-report-list.md). Tests named `screens.test.tsx` are now in `ReportScreen.test.tsx` and `MapScreen.test.tsx`.
 
 ## 1. Conventions
 
@@ -38,26 +40,30 @@
 }
 ```
 
-`petName`, `contactPhone` and `contactEmail` are omitted when null. Contact fields are also omitted when `status` is `Reunited`, except in `/my-reports`. `photoUrl` is absolute for Cloudinary and relative (`/photos/<guid>.<ext>`) for local development storage.
+`petName`, `contactPhone` and `contactEmail` are omitted when null. Contact fields are also omitted when `status` is `Reunited`, except in `/my-reports`, and always in the public list. `hasContact` says whether the single report has them. `/my-reports` adds `listed`. `photoUrl` is absolute for Cloudinary and relative (`/photos/<guid>.<ext>`) for local development storage.
 
 ## 2. Endpoint inventory
 
 | Op ID | Method and route | Caller | Auth | Rate limit (per IP) | Spec |
 | --- | --- | --- | --- | --- | --- |
 | `health` | `GET /health` | App start, Render health check | None | None | 0004, 0005 |
+| `ready` | `GET /health/ready` | Uptime monitoring | None | 120 / min (reads) | 0016 |
 | `createReport` | `POST /found-pets` | Report screen | None (optional `X-Device-Id`) | 5 / 10 min and 20 / day | 0001, 0006, 0012, 0013, 0014 |
 | `listReports` | `GET /found-pets` | Map | None | 120 / min (reads) | 0009, 0012 |
-| `getReport` | `GET /found-pets/{id}` | Not called by the app | None | 120 / min | 0002, 0013 |
+| `getReport` | `GET /found-pets/{id}` | Details sheet, for the contact details | None | 120 / min | 0002, 0013, 0016 |
 | `flagReport` | `POST /found-pets/{id}/flags` | Report a problem | None (device id in body) | 10 / hour | 0007 |
 | `listOwnReports` | `GET /my-reports` | My reports, Map | `X-Device-Id` | 120 / min (reads) | 0013 |
 | `markReunited` | `PATCH /found-pets/{id}` | My reports, details sheet | `X-Device-Id` | 30 / hour (owner) | 0013 |
 | `deleteOwnReport` | `DELETE /found-pets/{id}` | My reports, details sheet | `X-Device-Id` | 30 / hour (owner) | 0013 |
+| `hidePoster` | `POST /found-pets/{id}/hide-poster` | Details sheet | `X-Device-Id` | 30 / hour (owner) | 0017 |
+| `showHiddenPosters` | `DELETE /hidden-posters` | My reports | `X-Device-Id` | 30 / hour (owner) | 0017 |
 | `adminList` | `GET /admin/found-pets[?flagged=true]` | Operator (curl) | `X-Admin-Key` | None | 0007 |
 | `adminUpdate` | `PATCH /admin/found-pets/{id}` | Operator | `X-Admin-Key` | None | 0007 |
 | `adminDelete` | `DELETE /admin/found-pets/{id}` | Operator | `X-Admin-Key` | None | 0007 |
+| `adminBlockPoster` | `POST /admin/found-pets/{id}/block-poster` | Operator | `X-Admin-Key` | 30 / min | 0017 |
+| `adminListBlocks` | `GET /admin/blocked-posters` | Operator | `X-Admin-Key` | 30 / min | 0017 |
+| `adminUnblock` | `DELETE /admin/blocked-posters/{id}` | Operator | `X-Admin-Key` | 30 / min | 0017 |
 | static | `GET /photos/{file}` | App (development only) | None | None | 0004 |
-
-Unused contract: `getReport` has no caller in the app (spec 0013 keeps it so links don't break; there are no links yet).
 
 ## 3. Endpoint contracts
 
@@ -85,9 +91,9 @@ Side effects: photo stored before the database insert, and deleted again if the 
 
 Query: `minLat`, `minLng`, `maxLat`, `maxLng` (all four or none), `since` (ISO 8601 date-time), `kind`, `species`.
 
-Validation (`ListFoundPetsQuery.Validate`): partial box → `box`; latitudes outside −90..90 → `latitude`; longitudes outside −180..180 → `longitude`; `min > max` → `box`; unknown `kind` / `species` → that key. NaN values are not rejected (they match nothing).
+Validation (`ListFoundPetsQuery.Validate`): partial box → `box`; latitudes outside −90..90 → `latitude`; longitudes outside −180..180 → `longitude`; `min > max` → `box`; unknown `kind` / `species` → that key. Kind and species must be names, not numbers.
 
-Selection: not hidden, not reunited; `CreatedAt ≥ since` when given, else `CreatedAt ≥ now − 30 days` for found and `now − 60 days` for lost; optional kind, species and box filters; newest first; at most `MaxResults` (200).
+Selection: not hidden, not reunited; `CreatedAt ≥ since` when given, else `CreatedAt ≥ now − 30 days` for found and `now − 60 days` for lost; optional kind, species and box filters; without the posters hidden by the given `X-Device-Id` (0017); newest first; at most `MaxResults` (200).
 
 Response: `200` JSON array of `FoundPetResponse`; header `X-Truncated: true|false`. `400`, `429`.
 
@@ -110,7 +116,7 @@ Flagging an own report or a reunited report is allowed.
 
 ### 3.5 `GET /my-reports`
 
-Header `X-Device-Id` required (else `400` with key `deviceId`). Returns up to 100 reports whose `OwnerDeviceHash` matches, newest first, including reunited and hidden ones (`hidden: true`), with contact details always included.
+Header `X-Device-Id` required (else `400` with key `deviceId`). Returns 100 reports at a time (`X-Truncated`, `?before=<id>`) whose `OwnerDeviceHash` matches, newest first, including reunited and hidden ones (`hidden: true`), with contact details always included.
 
 ### 3.6 `PATCH /found-pets/{id}`
 
@@ -126,13 +132,15 @@ All admin routes: if `ADMIN_API_KEY` is empty → `404`; header `X-Admin-Key` co
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /admin/found-pets[?flagged=true]` | Newest 500 reports (with `flagged=true`: those with any flag, ever), including hidden and reunited, with `hidden`, `reviewedAt`, contact details and flags (`reason`, `createdAt`; device id not returned). No paging. |
+| `GET /admin/found-pets[?flagged=true][&poster=]` | Newest 500 reports (with `flagged=true`: those with any flag, ever), including hidden and reunited, with `hidden`, `reviewedAt`, contact details and flags (`reason`, `createdAt`; device id not returned), plus `poster` (the stored hash) and `posterBlocked`. No paging. |
 | `PATCH /admin/found-pets/{id}` | Body `{ "hidden": true|false }`. When `hidden` is present: set it and `ReviewedAt = now`. Missing body field → no change, `200`. `404` if missing. |
 | `DELETE /admin/found-pets/{id}` | Same transactional delete → `204`; `404` if missing. |
+| `POST /admin/found-pets/{id}/block-poster` | Blocks the poster's device → `204`; `404` if missing or without a poster. Blocked devices get `403` from `POST /found-pets`. |
+| `GET`, `DELETE /admin/blocked-posters[/{id}]` | List and remove blocks. |
 
 ### 3.9 `GET /health`
 
-`200 {"status":"healthy"}`. Does not check the database.
+`200 {"status":"healthy"}`. Does not check the database. `GET /health/ready` does: `200 {"status":"ready"}` or `503`.
 
 ## 4. Requirements
 
@@ -173,7 +181,7 @@ All admin routes: if `ADMIN_API_KEY` is empty → `404`; header `X-Admin-Key` co
 | ID | Requirement | Class | Pri | Evidence | Tests |
 | --- | --- | --- | --- | --- | --- |
 | API-FR-030 | Contact phone and email shall be validated as in §3.1. | D·V | Must | 0014 AC2 | `ReuniteTests.Invalid_new_fields_are_rejected` |
-| API-FR-031 | Contact fields shall be returned only when set, and not once a report is reunited, except to the poster in `/my-reports`. | D·V | Must | 0014 AC5, AC6 | `ReuniteTests.Contact_details_are_public_only_when_set`, `Owner_can_mark_reunited…` |
+| API-FR-031 | Contact fields shall be returned only for a single report and only when set, and not once a report is reunited, except to the poster in `/my-reports`. | D·V | Must | 0014 AC5, AC6 | `ReuniteTests.Contact_details_are_public_only_when_set`, `Owner_can_mark_reunited…` |
 | API-FR-032 | Contact details shall be deleted with the report. | D·V | Must | 0014 AC6 | `ReuniteTests.Owner_can_delete_report_and_photo` (row gone) |
 
 ### 4.4 Flags and auto-hide (F5)
@@ -186,13 +194,13 @@ All admin routes: if `ADMIN_API_KEY` is empty → `404`; header `X-Admin-Key` co
 | API-FR-043 | A report shall be hidden automatically once flags from `AutoHideFlagCount` (3) different networks arrive after its last review. | D·V | Must | 0007 AC3, changed by 0015 AC2 | `ModerationTests.Three_flags_hide_the_report_and_unhiding_resets_the_count` |
 | API-FR-044 | The auto-hide count shall reflect distinct **people or devices**, not distinct values supplied by one client. | D·V | Must | 0015 AC2; counts networks, not device ids (SEC-002 fixed) | `AuditRemediationTests.One_network_cannot_hide_a_report` |
 | API-FR-045 | The flagging device id shall be stored only in hashed form. | D·V | Must | 0015 AC1 (SEC-001 fixed) | `AuditRemediationTests.Flags_store_only_hashes` |
-| API-FR-046 | The operator shall be told when a report is auto-hidden. | O | — | 0015 logs a warning only. Q-05, OPS-012 | — |
+| API-FR-046 | The operator shall be told when a report is auto-hidden. | D·V | Must | 0016 AC15; webhook, `ModerationAlerts.cs` | `BacklogRemediationTests.Hiding_a_report_sends_one_alert…`, `A_broken_webhook…` |
 
 ### 4.5 Owner actions (F6)
 
 | ID | Requirement | Class | Pri | Evidence | Tests |
 | --- | --- | --- | --- | --- | --- |
-| API-FR-050 | `GET /my-reports` shall require `X-Device-Id` and return that device's reports (open, reunited and hidden), newest first, max 100, with contact details. | D·V | Must | 0013 AC4, changed by 0015 AC9 | `ReuniteTests.Owner_sees_own_reports_only`, `Owner_can_mark_reunited…` |
+| API-FR-050 | `GET /my-reports` shall require `X-Device-Id` and return that device's reports (open, reunited and hidden), newest first, 100 at a time, with contact details and `listed`. | D·V | Must | 0013 AC4, changed by 0015 AC9 | `ReuniteTests.Owner_sees_own_reports_only`, `Owner_can_mark_reunited…` |
 | API-FR-051 | `PATCH /found-pets/{id}` shall accept only `{ "status": "Reunited" }` and set it on the caller's own report. | D·V | Must | 0013 AC5 | `ReuniteTests.Only_reunited_is_an_allowed_status`, `Owner_can_mark_reunited…` |
 | API-FR-052 | `DELETE /found-pets/{id}` shall delete the caller's own report and its photo. | D·V | Must | 0013 AC5 | `ReuniteTests.Owner_can_delete_report_and_photo` |
 | API-FR-053 | Owner endpoints shall return `404` (not `403`) for missing, other devices' and ownerless reports. | D·V | Must | 0013 AC5, AC7 | `ReuniteTests.Other_devices_and_ownerless_reports_get_404` |
@@ -222,7 +230,7 @@ All admin routes: if `ADMIN_API_KEY` is empty → `404`; header `X-Admin-Key` co
 | API-FR-081 | Reads (`GET /found-pets*`, `GET /my-reports`) shall allow 120 per minute per IP. | D·V | Must | 0006 AC2 | `RateLimitTests.Reads_are_limited_but_health_is_not` |
 | API-FR-082 | Flags shall allow 10 per hour per IP. | D·V | Must | 0007 AC7 | `AuditRemediationTests.Flags_and_owner_actions_are_limited` |
 | API-FR-083 | A `429` shall carry `Retry-After` and a problem-details body, and be logged with IP, method and path. | D·V | Must | 0006 AC1, AC7 | `RateLimitTests.Reports_over_the_limit…` |
-| API-FR-084 | The client IP shall be the real client behind Render's proxy. | D (unverified) | Must | 0006 AC3, 0015 AC6; `CF-Connecting-IP` on Render. Needs the live check in OPS-009. IPv6: SEC-011 | `AuditRemediationTests.Client_ip_can_come_from_the_header_cloudflare_sets` |
+| API-FR-084 | The client IP shall be the real client behind Render's proxy. | D (unverified) | Must | 0006 AC3, 0015 AC6; `CF-Connecting-IP` on Render. Needs the live check in OPS-009. One IPv6 /64 is one client (SEC-011 fixed) | `AuditRemediationTests.Client_ip_can_come_from_the_header_cloudflare_sets` |
 | API-FR-085 | All limits shall be configurable without code changes. | D·V | Must | 0006 AC4; `PawMapOptions.cs` | indirectly by tests overriding settings |
 | API-FR-086 | Limits shall not block legitimate users who share a carrier IP (CGNAT). | O | — | Not specified. Q-06 | — |
 
@@ -233,7 +241,9 @@ All admin routes: if `ADMIN_API_KEY` is empty → `404`; header `X-Admin-Key` co
 | API-BR-001 | A report is public only while it is not hidden and not reunited and within its listing window (map); by id, only while not hidden. | D·V | `FoundPetEndpoints.cs:25-28,160-162` |
 | API-BR-002 | Found reports are listed for 30 days, lost for 60 days (configurable). | D·V | 0009, 0012 |
 | API-BR-003 | Reunited is final: there is no way back to Open for the poster or the operator. | V | Only `Reunited` accepted; admin PATCH has no status. Confirmation text says "can't be undone" |
-| API-BR-004 | Contact details are public until reunited. | D·V | 0014 |
+| API-BR-004 | Contact details are public until reunited or off the map, one report at a time. | D·V | 0014, 0016 |
+| API-BR-009 | A blocked device can't post. Its existing reports stay until removed. | D·V | 0017 |
+| API-BR-010 | Hiding a poster only affects the device that did it. | D·V | 0017 |
 | API-BR-005 | Flags from three different networks since the last review hide a report; an operator review restarts the count. | D·V | 0007 |
 | API-BR-006 | A poster is the device whose id hash matches; reports without a hash have no poster. | D·V | 0013 AC7 |
 | API-BR-007 | Hidden reports are visible only to the operator and to their poster, who can delete them. | D·V | 0015 |

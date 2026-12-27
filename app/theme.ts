@@ -4,6 +4,7 @@ export const colors = {
   background: '#fff',
   surface: '#f0f0f0',
   border: '#ddd',
+  inputBorder: '#858585', // 3.7:1 on white: shows where to type (spec 0016)
   divider: '#eee',
   text: '#222',
   textSecondary: '#555',

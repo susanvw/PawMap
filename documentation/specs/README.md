@@ -38,5 +38,8 @@ All of this happens on `main`, like the rest of the work: commit the spec, then 
 | 0013 | [Manage your own reports](0013-manage-own-reports.md) | Implemented |
 | 0014 | [Contact the person who posted](0014-contact-poster.md) | Implemented |
 | 0015 | [Audit remediation](0015-audit-remediation.md) | Implemented (check live after deploy) |
+| 0016 | [Backlog remediation](0016-backlog-remediation.md) | Implemented (not deployed) |
+| 0017 | [Block posters, and terms of use](0017-block-posters-and-terms.md) | Implemented (not deployed, terms not published) |
+| 0018 | [Report list](0018-report-list.md) | Implemented (check on a phone) |
 
 The [backlog](../backlog.md) lists all outstanding work in order, including features that still need specs. The [findings register](../audit-2026-12-16.md) has the history and the open questions.

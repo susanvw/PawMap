@@ -64,17 +64,21 @@ public static class RateLimiting
     private static string ClientIp(HttpContext http) => http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
     private static bool IsCreateReport(HttpRequest r) =>
-        HttpMethods.IsPost(r.Method) && r.Path.Equals("/found-pets", StringComparison.OrdinalIgnoreCase);
+        HttpMethods.IsPost(r.Method) && r.Path.Value!.TrimEnd('/').Equals("/found-pets", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCreateFlag(HttpRequest r) =>
         HttpMethods.IsPost(r.Method)
         && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
-        && r.Path.Value!.EndsWith("/flags", StringComparison.OrdinalIgnoreCase);
+        && r.Path.Value!.TrimEnd('/').EndsWith("/flags", StringComparison.OrdinalIgnoreCase);
 
-    // PATCH or DELETE of your own report (spec 0013).
+    // PATCH or DELETE of your own report (spec 0013), and hiding or showing posters (spec 0017).
     private static bool IsOwnerAction(HttpRequest r) =>
-        (HttpMethods.IsPatch(r.Method) || HttpMethods.IsDelete(r.Method))
-        && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase);
+        ((HttpMethods.IsPatch(r.Method) || HttpMethods.IsDelete(r.Method))
+            && (r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
+                || r.Path.StartsWithSegments("/hidden-posters", StringComparison.OrdinalIgnoreCase)))
+        || (HttpMethods.IsPost(r.Method)
+            && r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
+            && r.Path.Value!.TrimEnd('/').EndsWith("/hide-poster", StringComparison.OrdinalIgnoreCase));
 
     // Slows down guessing the admin key (spec 0015).
     private static bool IsAdmin(HttpRequest r) => r.Path.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase);
@@ -82,13 +86,15 @@ public static class RateLimiting
     private static bool IsRead(HttpRequest r) =>
         HttpMethods.IsGet(r.Method)
         && (r.Path.StartsWithSegments("/found-pets", StringComparison.OrdinalIgnoreCase)
-            || r.Path.StartsWithSegments("/my-reports", StringComparison.OrdinalIgnoreCase));
+            || r.Path.StartsWithSegments("/my-reports", StringComparison.OrdinalIgnoreCase)
+            // Unlike /health, this one asks the database.
+            || r.Path.StartsWithSegments("/health/ready", StringComparison.OrdinalIgnoreCase));
 
     private static PartitionedRateLimiter<HttpContext> Window(
         Func<HttpRequest, bool> applies, string name, int permits, TimeSpan window) =>
         PartitionedRateLimiter.Create<HttpContext, string>(http =>
             applies(http.Request)
-                ? RateLimitPartition.GetFixedWindowLimiter($"{name}:{ClientIp(http)}", _ => new FixedWindowRateLimiterOptions
+                ? RateLimitPartition.GetFixedWindowLimiter($"{name}:{ClientNetwork.Key(http.Connection.RemoteIpAddress)}", _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = permits,
                     Window = window,

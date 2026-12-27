@@ -66,6 +66,8 @@ public class CloudinaryPhotoStorage(string cloudinaryUrl) : IPhotoStorage
             // Turn the photo upright and store the result. Transforming on upload also drops the
             // metadata, so a phone's GPS position never reaches the public photo (spec 0015).
             Transformation = new Transformation().Angle("exif"),
+            // iPhones can send HEIC, which some Android phones can't show (spec 0016).
+            Format = "jpg",
         }, cancellationToken);
 
         if (result.Error is not null)

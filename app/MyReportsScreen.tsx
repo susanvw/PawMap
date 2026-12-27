@@ -1,51 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { photoUri } from './config';
 import { describeError } from './errors';
-import { deleteReport, loadMyReports, markReunited, reportTitle, type Report } from './reports';
+import { confirmOwnerAction } from './ownerActions';
+import PetPhoto from './PetPhoto';
+import { loadMyReports, reportTitle, showHiddenPosters, type Report } from './reports';
 import { colors, MIN_TOUCH } from './theme';
 
-/** Confirms, then marks a report reunited or deletes it (spec 0013). Resolves true when done. */
-export function confirmOwnerAction(action: 'reunited' | 'delete', report: Report): Promise<boolean> {
-  const reunited = action === 'reunited';
-  return new Promise((resolve) => {
-    Alert.alert(
-      reunited ? 'Mark as reunited?' : 'Delete this report?',
-      reunited
-        ? 'The report leaves the map and your contact details stop being shown. This can’t be undone.'
-        : 'The report and its photo are removed for good.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        {
-          text: reunited ? 'Mark reunited' : 'Delete',
-          style: reunited ? 'default' : 'destructive',
-          onPress: async () => {
-            try {
-              if (reunited) await markReunited(report.id);
-              else await deleteReport(report.id);
-              resolve(true);
-            } catch (error) {
-              const { title, body } = describeError(error, reunited ? 'reunite' : 'delete');
-              Alert.alert(title, body);
-              resolve(false);
-            }
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
-}
-
-// The map shows found reports for 30 days and lost ones for 60 (specs 0009, 0012).
-const LISTED_DAYS = { Found: 30, Lost: 60 };
-
-export function reportStatus(report: Report, now = Date.now()) {
+export function reportStatus(report: Report) {
   if (report.hidden) return 'Hidden for review';
   if (report.status === 'Reunited') return 'Reunited 🎉';
-  const ageDays = (now - new Date(report.createdAt).getTime()) / 86_400_000;
-  return ageDays > LISTED_DAYS[report.kind] ? 'No longer on the map' : 'On the map';
+  return report.listed === false ? 'No longer on the map' : 'On the map';
 }
 
 export default function MyReportsScreen({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -53,11 +18,15 @@ export default function MyReportsScreen({ visible, onClose }: { visible: boolean
   const [reports, setReports] = useState<Report[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setReports(await loadMyReports());
+      const page = await loadMyReports();
+      setReports(page.reports);
+      setMore(page.more);
     } catch (e) {
       setError(describeError(e, 'load').body);
     }
@@ -70,9 +39,42 @@ export default function MyReportsScreen({ visible, onClose }: { visible: boolean
     }
   }, [visible, load]);
 
+  async function loadMore() {
+    const last = reports?.at(-1);
+    if (!last || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadMyReports(last.id);
+      setReports((current) => [...(current ?? []), ...page.reports]);
+      setMore(page.more);
+    } catch (e) {
+      const { title, body } = describeError(e, 'load');
+      Alert.alert(title, body);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function showPostersAgain() {
+    try {
+      await showHiddenPosters();
+      Alert.alert('Done', 'Reports from everyone show on the map again.');
+    } catch (e) {
+      const { title, body } = describeError(e, 'showPosters');
+      Alert.alert(title, body);
+    }
+  }
+
   async function act(action: 'reunited' | 'delete', report: Report) {
     setBusyId(report.id);
-    if (await confirmOwnerAction(action, report)) await load();
+    if (await confirmOwnerAction(action, report)) {
+      // Changed here instead of loading again, which would go back to the first page.
+      setReports((current) =>
+        action === 'delete'
+          ? (current?.filter((r) => r.id !== report.id) ?? null)
+          : (current?.map((r) => (r.id === report.id ? { ...r, status: 'Reunited' } : r)) ?? null),
+      );
+    }
     setBusyId(null);
   }
 
@@ -107,13 +109,21 @@ export default function MyReportsScreen({ visible, onClose }: { visible: boolean
           <FlatList
             data={reports}
             keyExtractor={(r) => String(r.id)}
+            style={styles.listBox}
             contentContainerStyle={styles.list}
+            ListFooterComponent={
+              more ? (
+                <Pressable onPress={loadMore} disabled={loadingMore} style={styles.touch} accessibilityRole="button">
+                  {loadingMore ? <ActivityIndicator /> : <Text style={styles.link}>Show more</Text>}
+                </Pressable>
+              ) : null
+            }
             renderItem={({ item }) => {
               const reunited = item.status === 'Reunited';
               const busy = busyId === item.id;
               return (
                 <View style={styles.row}>
-                  <Image source={{ uri: photoUri(item.photoUrl) }} style={styles.thumb} accessibilityIgnoresInvertColors />
+                  <PetPhoto url={item.photoUrl} size="thumb" style={styles.thumb} />
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowTitle, item.kind === 'Lost' && styles.lost]}>{reportTitle(item)}</Text>
                     <Text style={styles.muted}>
@@ -127,12 +137,12 @@ export default function MyReportsScreen({ visible, onClose }: { visible: boolean
                     <View style={styles.actions}>
                       {busy && <ActivityIndicator size="small" />}
                       {!busy && !reunited && !item.hidden && (
-                        <Pressable onPress={() => act('reunited', item)} style={styles.touch} accessibilityRole="button">
+                        <Pressable onPress={() => void act('reunited', item)} style={styles.touch} accessibilityRole="button">
                           <Text style={styles.link}>Mark reunited</Text>
                         </Pressable>
                       )}
                       {!busy && (
-                        <Pressable onPress={() => act('delete', item)} style={styles.touch} accessibilityRole="button">
+                        <Pressable onPress={() => void act('delete', item)} style={styles.touch} accessibilityRole="button">
                           <Text style={styles.delete}>Delete</Text>
                         </Pressable>
                       )}
@@ -143,6 +153,10 @@ export default function MyReportsScreen({ visible, onClose }: { visible: boolean
             }}
           />
         )}
+
+        <Pressable onPress={showPostersAgain} style={styles.touch} accessibilityRole="button">
+          <Text style={styles.link}>Show hidden posters again</Text>
+        </Pressable>
       </View>
     </Modal>
   );
@@ -155,6 +169,7 @@ const styles = StyleSheet.create({
   closeX: { fontSize: 22, color: colors.textSecondary },
   state: { marginTop: 32, alignItems: 'center', gap: 8, textAlign: 'center' },
   muted: { fontSize: 14, color: colors.textMuted },
+  listBox: { flex: 1 },
   list: { gap: 12 },
   row: { flexDirection: 'row', gap: 12, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
   thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.border },

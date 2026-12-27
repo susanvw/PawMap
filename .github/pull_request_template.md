@@ -1,30 +1,20 @@
 ## Summary
 
-<!-- What does this PR do, and why? -->
+<!-- What does this change do, and why? Name the spec, e.g. spec 0016. Work normally goes straight to `main`. -->
 
-## Target branch
+## Checks
 
-- [ ] This PR targets `development` (feature work), `uat` (development → uat promotion), or `main` (uat → main promotion) — confirm the base branch is correct before merging.
+- [ ] `api.Tests/`: `dotnet test` passes
+- [ ] `app/`: `npm run typecheck`, `npm run lint` and `npm test` pass
+- [ ] The changed screens were tried on a phone or simulator (say which)
+- [ ] A new migration also works while the previous API version is still running
 
-## Changes
+## Before merging
 
-<!-- Bullet list of notable changes -->
+- [ ] The spec, `README.md` and the [backlog](../documentation/backlog.md) match the change
+- [ ] The privacy policy and store answers still match what is collected
+- [ ] No secrets, and no local address in `app/config.ts`
 
--
+## Screenshots
 
-## Testing
-
-- [ ] `app/`: ran `npx expo start` and exercised the affected screen(s) on a device/simulator
-- [ ] `api/`: ran `dotnet run` and hit the affected endpoint(s) (`curl` / Swagger / client)
-- [ ] EF Core migration added and applies cleanly on a fresh `docker compose up -d` database (if schema changed)
-- [ ] No new TypeScript / build errors (`npx tsc --noEmit` in `app/`)
-
-## Checklist
-
-- [ ] No secrets, API keys, or machine-specific config (e.g. `API_URL` LAN IP in `app/config.ts`) committed
-- [ ] `app/package.json` / `api/PawMap.Api.csproj` dependency changes are intentional and lockfiles updated
-- [ ] Docs updated if setup/run steps or the API surface changed (`README.md`)
-
-## Screenshots / recordings
-
-<!-- For UI changes, before/after screenshots or a screen recording -->
+<!-- For changes to the app -->

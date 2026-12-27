@@ -30,3 +30,7 @@ services:
       # Render is behind Cloudflare, which puts the real client address in this header (spec 0015).
       - key: ForwardedHeaders__ClientIpHeader
         value: CF-Connecting-IP
+      # Optional: where to send a message when flags hide a report, e.g. a Slack or Discord webhook
+      # (spec 0016). It is a secret. Leave it empty to only log a warning.
+      - key: Moderation__AlertWebhookUrl
+        sync: false

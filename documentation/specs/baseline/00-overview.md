@@ -5,6 +5,8 @@
 - **Companion audit:** [audit-2026-12-16](../../audit-2026-12-16.md)
 
 > **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+>
+> **Updated 2026-12-26** for [0016](../0016-backlog-remediation.md), [0017](../0017-block-posters-and-terms.md) and [0018](../0018-report-list.md). Tests named `screens.test.tsx` are now in `ReportScreen.test.tsx` and `MapScreen.test.tsx`.
 
 ## How this baseline fits the existing spec process
 
@@ -140,11 +142,11 @@ The API runs one background job, the daily deletion of old reports (`RetentionSe
 
 | Feature | Feature spec(s) | Mobile reqs | API reqs | Data | Status |
 | --- | --- | --- | --- | --- | --- |
-| F1 Report a found pet | 0001, 0005, 0006, 0012 | MOB-FR-001–014 | API-FR-001–012 | DATA-001 | Implemented; BUG-007 (accuracy) open |
-| F2 Report a lost pet | 0012 | MOB-FR-015–019 | API-FR-001–012 | DATA-001 | Implemented; UX-008 (pin not confirmed) open |
+| F1 Report a found pet | 0001, 0005, 0006, 0012 | MOB-FR-001–014 | API-FR-001–012 | DATA-001 | Implemented |
+| F2 Report a lost pet | 0012 | MOB-FR-015–019 | API-FR-001–012 | DATA-001 | Implemented |
 | F3 Contact details | 0014 | MOB-FR-020–023 | API-FR-030–032 | DATA-001 | Implemented |
 | F4 Map of reports | 0002, 0009, 0010, 0012 | MOB-FR-030–045 | API-FR-013–022 | DATA-004 | Implemented |
-| F5 Flag a report / moderation | 0007 | MOB-FR-050–053 | API-FR-040–046, API-FR-060–066 | DATA-002 | Implemented; OPS-012 (operator alert) open |
+| F5 Flag a report / moderation | 0007 | MOB-FR-050–053 | API-FR-040–046, API-FR-060–066 | DATA-002 | Implemented; blocking and alerts in 0016 and 0017 |
 | F6 Manage own reports | 0013 | MOB-FR-060–067 | API-FR-050–056 | DATA-001 | Implemented |
 | F7 Slow or sleeping server | 0005 | MOB-FR-070–076 | API-FR-070 | — | Implemented |
 | F8 Abuse limits | 0006 | MOB-FR-074 | API-FR-080–086 | — | Implemented; client IP unverified |

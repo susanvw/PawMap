@@ -1,6 +1,7 @@
-# Spec 0011: store builds with EAS. Push a tag named release-<anything> (or run it from
-# the Actions tab) to build both apps and submit them: Android to the Play internal
-# testing track, iOS to TestFlight.
+# Specs 0011 and 0016: the only way to release the app. Start it from the Actions tab (Release >
+# Run workflow). It runs every API and app check, then builds both apps with EAS and submits them:
+# Android to the Play internal testing track (as a draft), iOS to TestFlight. Pushes never build
+# the app, because the free Expo plan limits builds per month.
 #
 # Repository secrets:
 #   EXPO_TOKEN            required. expo.dev > Account settings > Access tokens.
@@ -11,14 +12,15 @@
 name: Release
 
 on:
-  push:
-    tags: ['release-*']
   workflow_dispatch:
     inputs:
       submit:
         description: Submit to the stores after building
         type: boolean
         default: true
+
+permissions:
+  contents: read
 
 jobs:
   # Never release code that fails the checks (spec 0015).
@@ -45,15 +47,15 @@ jobs:
             exit 1
           fi
         working-directory: .
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: expo/expo-github-action@v8
+      - uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8
         with:
-          eas-version: latest
+          eas-version: 28.5.0
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
       - name: App Store Connect API key
@@ -65,10 +67,10 @@ jobs:
             printf '%s' "$P8" > "$RUNNER_TEMP/asc.p8"
             echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8" >> "$GITHUB_ENV"
           fi
-      - name: Build${{ (github.event_name == 'push' || inputs.submit) && ' and submit' || '' }}
+      - name: Build${{ inputs.submit && ' and submit' || '' }}
         env:
           EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
           EXPO_APPLE_TEAM_ID: ${{ secrets.EXPO_APPLE_TEAM_ID }}
-          SUBMIT: ${{ (github.event_name == 'push' || inputs.submit) && '--auto-submit' || '' }}
+          SUBMIT: ${{ inputs.submit && '--auto-submit' || '' }}
         run: eas build --platform ${{ matrix.platform }} --profile production --non-interactive $SUBMIT

@@ -20,9 +20,27 @@ The single list of outstanding work, from the technical debt and quality audit o
 
 There is no shared library and no admin interface. The operator uses `curl`.
 
+## Update of 2026-12-26
+
+Everything that could be done in the repository is done, in specs [0016](specs/0016-backlog-remediation.md), [0017](specs/0017-block-posters-and-terms.md) and [0018](specs/0018-report-list.md). The descriptions below are kept as they were when the task was found. **Nothing is deployed, and nothing has been tried on a phone.**
+
+What is left needs Susan's accounts, a phone or a decision:
+
+1. OPS-006: deploy the API from the Render Blueprint.
+2. OPS-005: read the new terms page, then publish all four website pages.
+3. OPS-009: check the live service. New since spec 0016: check that a HEIC upload comes back as JPEG, that resized photos load, and that a hidden report sends the webhook message.
+4. OPS-010: set the Google Maps key.
+5. OPS-011: add the `EXPO_TOKEN` secret on GitHub, upload the first bundle to Play by hand, then run the **Release** workflow.
+6. TEST-002: run the [phone test checklist](phone-test.md). It also answers DOC-002.
+7. OPS-015: answer Q-09, Q-12 and Q-13. Point an uptime monitor at `/health/ready`.
+8. OPS-016: switch on Dependabot alerts in the GitHub settings. Look at OPS-007 again at the next Expo release.
+9. DOC-003: approve deleting the old branches.
+
+New, from the store rules read for SEC-012: Apple also asks for a way to filter objectionable content. PawMap relies on flags, so review may ask for more.
+
 ## Summary
 
-| Order | ID | Title | Type | Priority | Blocked by |
+| Order | ID | Title | Type | Priority or status | Blocked by |
 | --- | --- | --- | --- | --- | --- |
 | **Phase 1** | | **Get it safe and live** | | | |
 | 1 | OPS-008 | Commit and push the finished audit fixes | Security/reliability | **Done** 2026-12-25 | — |
@@ -32,35 +50,35 @@ There is no shared library and no admin interface. The operator uses `curl`.
 | 5 | OPS-010 | Add the Google Maps key for Android | Bug | P0 | — |
 | 6 | OPS-011 | First Play upload, then automatic publishing | Security/reliability | P0 | OPS-006, OPS-010 |
 | **Phase 2** | | **Before a public release** | | | |
-| 7 | OPS-012 | Tell the operator when a report is hidden | Security/reliability | P1 | Q-05, OPS-006 |
-| 8 | SEC-012 | Decide how to block abusive posters, and add terms | Security/reliability | P1 | Decision |
-| 9 | BUG-007 | Found pins can be about 100 m out, and GPS can wait forever | Bug | P1 | — |
-| 10 | SEC-013 | The app asks for a microphone permission it never uses | Security/reliability | P1 | — |
-| 11 | BUG-008 | Camera, photo and link failures are not handled | Bug | P1 | — |
-| 12 | BUG-009 | iPhone photos may not show on some Android phones | Bug (to check) | P1 | OPS-006 |
-| 13 | UX-007 | The map hides why it failed | UX improvement | P1 | — |
-| 14 | UX-008 | A lost pet can be pinned at the owner's home by accident | UX improvement | P1 | — |
-| 15 | TEST-002 | Phone test pass | Security/reliability | P1 | OPS-011 |
-| 16 | OPS-013 | API start-up and database failures | Security/reliability | P1 | — |
-| 17 | OPS-014 | One release path that waits for every check | Technical debt | P1 | OPS-011 |
+| 7 | OPS-012 | Tell the operator when a report is hidden | Security/reliability | **Done** 2026-12-26 | — |
+| 8 | SEC-012 | Decide how to block abusive posters, and add terms | Security/reliability | **Done** 2026-12-26; terms not published | — |
+| 9 | BUG-007 | Found pins can be about 100 m out, and GPS can wait forever | Bug | **Done** 2026-12-26 | — |
+| 10 | SEC-013 | The app asks for a microphone permission it never uses | Security/reliability | **Done** 2026-12-26 | — |
+| 11 | BUG-008 | Camera, photo and link failures are not handled | Bug | **Done** 2026-12-26 | — |
+| 12 | BUG-009 | iPhone photos may not show on some Android phones | Bug (to check) | **Done** 2026-12-26; check live | — |
+| 13 | UX-007 | The map hides why it failed | UX improvement | **Done** 2026-12-26 | — |
+| 14 | UX-008 | A lost pet can be pinned at the owner's home by accident | UX improvement | **Done** 2026-12-26 | — |
+| 15 | TEST-002 | Phone test pass | Security/reliability | Open: [checklist](phone-test.md) ready (2026-12-26) | OPS-011 |
+| 16 | OPS-013 | API start-up and database failures | Security/reliability | **Done** 2026-12-26 | — |
+| 17 | OPS-014 | One release path that waits for every check | Technical debt | **Done** 2026-12-26; not run yet | — |
 | **Phase 3** | | **Accessibility and usability** | | | |
-| 18 | UX-009 | Form labels and early validation | UX improvement | P2 | — |
-| 19 | UX-010 | A list of reports as well as the map | UX improvement | P2 | Spec |
-| 20 | UX-011 | Confirmation screen | UX improvement | P2 | — |
-| 21 | BUG-010 | Request timeout stops before the reply is read | Bug | P2 | — |
-| 22 | PERF-001 | Full-size photos are loaded as thumbnails | Technical debt | P2 | OPS-006 |
-| 23 | UX-012 | Faint input borders | UX improvement | P2 | — |
+| 18 | UX-009 | Form labels and early validation | UX improvement | **Done** 2026-12-26 | — |
+| 19 | UX-010 | A list of reports as well as the map | UX improvement | **Done** 2026-12-26; check on a phone | — |
+| 20 | UX-011 | Confirmation screen | UX improvement | **Done** 2026-12-26 | — |
+| 21 | BUG-010 | Request timeout stops before the reply is read | Bug | **Done** 2026-12-26 | — |
+| 22 | PERF-001 | Full-size photos are loaded as thumbnails | Technical debt | **Done** 2026-12-26; sizes not measured | — |
+| 23 | UX-012 | Faint input borders | UX improvement | **Done** 2026-12-26 | — |
 | **Phase 4** | | **Reliability and debt** | | | |
 | 24 | OPS-015 | Backups, monitoring, staging and crash reports | Security/reliability | P2 | Q-09, Q-12, Q-13 |
-| 25 | SEC-008 | Bulk harvesting of contact details | Security/reliability | P2 | Decision |
-| 26 | TEST-003 | Automated tests for untested screens | Technical debt | P2 | — |
-| 27 | OPS-016 | Dependency updates | Technical debt | P2 | — |
-| 28 | SEC-011 | IPv6 addresses can get around the rate limits | Security/reliability | P3 | — |
-| 29 | ARCH-003 | Split the endpoints file and share the limits | Technical debt | P3 | — |
-| 30 | BUG-011 | API accepts numbers as names | Bug | P3 | — |
-| 31 | UX-013 | My reports stops at 100 | UX improvement | P3 | Q-11 |
-| 32 | DOC-002 | Device id after an iPhone reinstall | Security/reliability (to check) | P3 | OPS-011 |
-| 33 | DOC-003 | Out-of-date project files | Technical debt | P3 | — |
+| 25 | SEC-008 | Bulk harvesting of contact details | Security/reliability | **Reduced** 2026-12-26 to one report at a time | — |
+| 26 | TEST-003 | Automated tests for untested screens | Technical debt | **Done** 2026-12-26 | — |
+| 27 | OPS-016 | Dependency updates | Technical debt | **Partly done** 2026-12-26; alerts are off | — |
+| 28 | SEC-011 | IPv6 addresses can get around the rate limits | Security/reliability | **Done** 2026-12-26 | — |
+| 29 | ARCH-003 | Split the endpoints file and share the limits | Technical debt | **Done** 2026-12-26 | — |
+| 30 | BUG-011 | API accepts numbers as names | Bug | **Done** 2026-12-26 | — |
+| 31 | UX-013 | My reports stops at 100 | UX improvement | **Done** 2026-12-26 | — |
+| 32 | DOC-002 | Device id after an iPhone reinstall | Security/reliability (to check) | Open: policy now covers both cases (2026-12-26) | OPS-011 |
+| 33 | DOC-003 | Out-of-date project files | Technical debt | **Partly done** 2026-12-26; branches remain | — |
 
 ## Phase 1: get it safe and live
 
@@ -278,8 +296,8 @@ There is no shared library and no admin interface. The operator uses `curl`.
 | --- | --- |
 | Resolved in code, checked again, not live | SEC-001 to 003, SEC-006, SEC-007, SEC-010, BUG-001 to 006, DATA-001, DATA-002, ARCH-002, UX-001, UX-002, UX-004, UX-005, OPS-001 to 004 |
 | Resolved in code, needs a live or phone check | SEC-004, SEC-005, SEC-009 (OPS-009), UX-003 (TEST-002) |
-| Still valid | OPS-005, OPS-006, OPS-007 (accepted), SEC-008 |
-| Partly resolved | TEST-001. The rest is TEST-002 and TEST-003 |
+| Still valid | OPS-005, OPS-006, OPS-007 (accepted) |
+| Partly resolved | TEST-001 (the rest is TEST-002), SEC-008 |
 | Unclear | DOC-002 |
 | Can't be recovered | ARCH-001, DOC-001, UX-006. Their text was never written down |
 | Replaced by a task here | From 2026-12-08: item 1 → OPS-006, item 3 → TEST-002, item 17 → OPS-015, item 18 → DOC-003 and OPS-016 |

@@ -28,6 +28,16 @@ public static class Helpers
         return form;
     }
 
+    public static async Task WaitUntilAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (done()) return;
+            await Task.Delay(50);
+        }
+        Assert.Fail("Timed out waiting.");
+    }
+
     /// <summary>Inserts a report straight into the database, bypassing the API and its rate limits.</summary>
     public static async Task<FoundPet> SeedAsync(
         PawMapFactory factory, double latitude = -33.9, double longitude = 18.4,

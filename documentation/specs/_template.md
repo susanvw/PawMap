@@ -32,7 +32,7 @@ New or changed endpoints: method, path, request, response, status codes, validat
 
 ### Data
 
-New tables or columns, and migrations.
+New tables or columns, and migrations. If this changes what is collected, shown or kept: update the privacy policy, the deletion page and the store answers.
 
 ## Out of scope
 

@@ -1,6 +1,7 @@
 # 0009: Load reports for the visible map area
 
 - **Status:** Implemented
+- **Later changes:** [0016](0016-backlog-remediation.md) leaves contact details out of the list.
 - **Author / date:** Claude, 2026-12-08
 - **Approved by / date:** Susan, 2026-12-08 ("lets start with the new items"), with the defaults in this spec
 - **Milestone:** Launch readiness

@@ -38,7 +38,8 @@
         "expo-image-picker",
         {
           "cameraPermission": "PawMap uses your camera to photograph found pets.",
-          "photosPermission": "PawMap uses your photo library so you can choose a photo of your pet."
+          "photosPermission": "PawMap uses your photo library so you can choose a photo of your pet.",
+          "microphonePermission": false
         }
       ],
       [

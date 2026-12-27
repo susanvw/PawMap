@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -35,6 +34,10 @@ public static class FoundPetEndpoints
 
         app.MapPost("/found-pets/{id:int}/flags", FlagAsync);
 
+        // Posters this device doesn't want to see (spec 0017).
+        app.MapPost("/found-pets/{id:int}/hide-poster", HidePosterAsync);
+        app.MapDelete("/hidden-posters", ShowHiddenPostersAsync);
+
         // Owner actions (spec 0013).
         app.MapGet("/my-reports", MyReportsAsync);
         app.MapMethods("/found-pets/{id:int}", ["PATCH"], UpdateOwnAsync);
@@ -56,30 +59,34 @@ public static class FoundPetEndpoints
             ? Task.FromResult<FoundPet?>(null)
             : db.FoundPets.FirstOrDefaultAsync(p => p.Id == id && p.OwnerDeviceHash == hash, cancellationToken);
 
+    private static IResult DeviceIdRequired() => Results.ValidationProblem(new Dictionary<string, string[]>
+    {
+        ["deviceId"] = [$"The {DeviceIdHeader} header is required."],
+    });
+
+    /// <summary>Newest first. X-Truncated: true means there are older ones: ask again with ?before=(last id).</summary>
     private static async Task<IResult> MyReportsAsync(
-        HttpRequest request, AppDbContext db, IOptions<ListOptions> listOptions, CancellationToken cancellationToken)
+        int? before, HttpRequest request, HttpResponse response, AppDbContext db, IOptions<ListOptions> listOptions,
+        CancellationToken cancellationToken)
     {
         var hash = DeviceHash(request);
-        if (hash is null)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["deviceId"] = [$"The {DeviceIdHeader} header is required."],
-            });
-        }
+        if (hash is null) return DeviceIdRequired();
 
+        var pageSize = listOptions.Value.MyReportsPageSize;
         var reports = await db.FoundPets.AsNoTracking()
-            .Where(p => p.OwnerDeviceHash == hash)
-            .OrderByDescending(p => p.CreatedAt)
-            .Take(100)
+            .Where(p => p.OwnerDeviceHash == hash && (before == null || p.Id < before))
+            .OrderByDescending(p => p.Id)
+            .Take(pageSize + 1)
             .ToListAsync(cancellationToken);
+        response.Headers["X-Truncated"] = reports.Count > pageSize ? "true" : "false";
 
         // The poster always sees their own contact details, and is told when a report is hidden.
-        return Results.Ok(reports.Select(p => FoundPetResponse.From(p, listOptions.Value) with
+        return Results.Ok(reports.Take(pageSize).Select(p => FoundPetResponse.From(p, listOptions.Value) with
         {
             ContactPhone = p.ContactPhone,
             ContactEmail = p.ContactEmail,
             Hidden = p.Hidden ? true : null,
+            Listed = listOptions.Value.IsListed(p),
         }));
     }
 
@@ -113,6 +120,37 @@ public static class FoundPetEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> HidePosterAsync(
+        int id, HttpRequest request, AppDbContext db, CancellationToken cancellationToken)
+    {
+        var viewer = DeviceHash(request);
+        if (viewer is null) return DeviceIdRequired();
+
+        var poster = await db.FoundPets.Where(p => p.Id == id && !p.Hidden).Select(p => p.OwnerDeviceHash)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (poster is null) return Results.NotFound();
+        if (poster == viewer)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["This is your own report."] });
+        }
+
+        // Repeats, also simultaneous ones, change nothing.
+        await db.Database.ExecuteSqlAsync(
+            $"""INSERT INTO "HiddenPosters" ("ViewerHash", "PosterHash", "CreatedAt") VALUES ({viewer}, {poster}, now()) ON CONFLICT DO NOTHING""",
+            cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ShowHiddenPostersAsync(
+        HttpRequest request, AppDbContext db, CancellationToken cancellationToken)
+    {
+        var viewer = DeviceHash(request);
+        if (viewer is null) return DeviceIdRequired();
+
+        await db.HiddenPosters.Where(h => h.ViewerHash == viewer).ExecuteDeleteAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
     private static async Task<IResult> CreateAsync(
         [FromForm] CreateFoundPetRequest request, HttpRequest httpRequest, AppDbContext db, IPhotoStorage photoStorage,
         IOptions<ListOptions> listOptions, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
@@ -142,6 +180,14 @@ public static class FoundPetEndpoints
         // The app resends after a timeout; the first attempt may have been saved after all.
         if (submissionKey is not null && await FindSavedAsync() is { } alreadySaved) return Saved(alreadySaved);
 
+        // Before the photo is stored, so nothing from a blocked poster is kept (spec 0017).
+        if (ownerHash is not null && await db.BlockedPosters.AnyAsync(b => b.DeviceHash == ownerHash, cancellationToken))
+        {
+            return Results.Problem(
+                title: "Posting is blocked", detail: "This device can't post reports.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
         var photo = await photoStorage.SaveAsync(request.Photo, extension, cancellationToken);
 
         var foundPet = new FoundPet
@@ -165,7 +211,13 @@ public static class FoundPetEndpoints
         db.FoundPets.Add(foundPet);
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            // If the connection drops during the commit, look whether the report was saved before
+            // trying again (spec 0016). The photo address is unique to this request.
+            await db.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
+                token => db.SaveChangesAsync(acceptAllChangesOnSuccess: false, token),
+                token => db.FoundPets.AsNoTracking().AnyAsync(p => p.PhotoUrl == photo.Url, token),
+                cancellationToken);
+            db.ChangeTracker.AcceptAllChanges();
         }
         catch (Exception error)
         {
@@ -198,7 +250,7 @@ public static class FoundPetEndpoints
     /// Newest first, capped at ListOptions.MaxResults. X-Truncated: true when more matched.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        [AsParameters] ListFoundPetsQuery query, AppDbContext db, IOptions<ListOptions> listOptions, HttpResponse response,
+        [AsParameters] ListFoundPetsQuery query, HttpRequest request, AppDbContext db, IOptions<ListOptions> listOptions, HttpResponse response,
         CancellationToken cancellationToken)
     {
         var errors = query.Validate();
@@ -217,6 +269,10 @@ public static class FoundPetEndpoints
         var pets = db.FoundPets.AsNoTracking().Where(p =>
             !p.Hidden && p.Status != ReportStatus.Reunited &&
             (p.Kind == ReportKind.Lost ? p.CreatedAt >= lostSince : p.CreatedAt >= foundSince));
+        if (DeviceHash(request) is { } viewer)
+        {
+            pets = pets.Where(p => !db.HiddenPosters.Any(h => h.ViewerHash == viewer && h.PosterHash == p.OwnerDeviceHash));
+        }
         if (query.ParsedKind is { } kind)
         {
             pets = pets.Where(p => p.Kind == kind);
@@ -242,15 +298,15 @@ public static class FoundPetEndpoints
         var truncated = results.Count > options.MaxResults;
         response.Headers["X-Truncated"] = truncated ? "true" : "false";
 
-        return Results.Ok(results.Take(options.MaxResults).Select(p => FoundPetResponse.From(p, options)));
+        return Results.Ok(results.Take(options.MaxResults).Select(p => FoundPetResponse.WithoutContact(p, options)));
     }
 
     private static async Task<IResult> FlagAsync(
         int id, CreateFlagRequest request, HttpContext http, AppDbContext db, NetworkHasher networkHasher,
-        IOptions<ModerationOptions> moderation, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+        IOptions<ModerationOptions> moderation, ModerationAlerts alerts, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
-        if (!Enum.TryParse<FlagReason>(request.Reason, ignoreCase: true, out var reason) || !Enum.IsDefined(reason))
+        if (!EnumNames.TryParse<FlagReason>(request.Reason, out var reason))
         {
             errors["reason"] = [$"Reason must be one of: {string.Join(", ", Enum.GetNames<FlagReason>())}"];
         }
@@ -293,8 +349,8 @@ public static class FoundPetEndpoints
         }
         catch (DbUpdateException error) when (IsUniqueViolation(error))
         {
-            // A simultaneous flag from the same device hit the unique index; treat it as a repeat.
-            return Results.NoContent();
+            // The flag is already there: a simultaneous repeat, or our own first try before the
+            // connection dropped. Count anyway, because that try may not have got that far.
         }
 
         // Auto-hide once flags from enough different networks arrive since the last admin review.
@@ -307,8 +363,12 @@ public static class FoundPetEndpoints
             .CountAsync(cancellationToken);
         if (networksSinceReview >= moderation.Value.AutoHideFlagCount)
         {
-            foundPet.Hidden = true;
-            await db.SaveChangesAsync(cancellationToken);
+            // Two last flags at once would both get here. Only one of them hides the report and sends the alert.
+            var hidden = await db.FoundPets.Where(p => p.Id == id && !p.Hidden && p.ReviewedAt == foundPet.ReviewedAt)
+                .ExecuteUpdateAsync(p => p.SetProperty(x => x.Hidden, true), cancellationToken);
+            if (hidden == 0) return Results.NoContent();
+
+            alerts.ReportHidden(id);
             loggerFactory.CreateLogger("PawMap.Moderation").LogWarning(
                 "Report {ReportId} was hidden automatically after flags from {Networks} networks; please review it",
                 id, networksSinceReview);
@@ -321,191 +381,3 @@ public static class FoundPetEndpoints
 public record CreateFlagRequest(string? Reason, string? DeviceId);
 
 public record OwnerUpdateRequest(string? Status);
-
-public class ListFoundPetsQuery
-{
-    public double? MinLat { get; set; }
-    public double? MinLng { get; set; }
-    public double? MaxLat { get; set; }
-    public double? MaxLng { get; set; }
-    public DateTimeOffset? Since { get; set; }
-    public string? Kind { get; set; }
-    public string? Species { get; set; }
-
-    public bool HasBox => MinLat is not null;
-    public ReportKind? ParsedKind { get; private set; }
-    public PetSpecies? ParsedSpecies { get; private set; }
-
-    public Dictionary<string, string[]> Validate()
-    {
-        var errors = new Dictionary<string, string[]>();
-
-        if (!string.IsNullOrEmpty(Kind))
-        {
-            if (Enum.TryParse<ReportKind>(Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind)) ParsedKind = kind;
-            else errors["kind"] = [$"Kind must be one of: {string.Join(", ", Enum.GetNames<ReportKind>())}"];
-        }
-        if (!string.IsNullOrEmpty(Species))
-        {
-            if (Enum.TryParse<PetSpecies>(Species, ignoreCase: true, out var species) && Enum.IsDefined(species)) ParsedSpecies = species;
-            else errors["species"] = [$"Species must be one of: {string.Join(", ", Enum.GetNames<PetSpecies>())}"];
-        }
-
-        double?[] box = [MinLat, MinLng, MaxLat, MaxLng];
-
-        if (box.Any(v => v is null) && box.Any(v => v is not null))
-        {
-            errors["box"] = ["Give all of minLat, minLng, maxLat and maxLng, or none of them."];
-            return errors;
-        }
-        if (!HasBox) return errors;
-
-        if (box.Any(v => !double.IsFinite(v!.Value)))
-        {
-            errors["box"] = ["minLat, minLng, maxLat and maxLng must be numbers."];
-            return errors;
-        }
-
-        if (MinLat is < -90 or > 90 || MaxLat is < -90 or > 90)
-        {
-            errors["latitude"] = ["minLat and maxLat must be between -90 and 90."];
-        }
-        if (MinLng is < -180 or > 180 || MaxLng is < -180 or > 180)
-        {
-            errors["longitude"] = ["minLng and maxLng must be between -180 and 180."];
-        }
-        if (MinLat > MaxLat)
-        {
-            errors["box"] = ["minLat must not be greater than maxLat."];
-        }
-        return errors;
-    }
-}
-
-public class CreateFoundPetRequest
-{
-    /// <summary>Found (default, for older app builds) or Lost (spec 0012).</summary>
-    public string? Kind { get; set; }
-    public required string Species { get; set; }
-    public string? PetName { get; set; }
-    public string? ContactPhone { get; set; }
-    public string? ContactEmail { get; set; }
-    public string? Comment { get; set; }
-    public required double Latitude { get; set; }
-    public required double Longitude { get; set; }
-    public required IFormFile Photo { get; set; }
-}
-
-public static class FoundPetValidation
-{
-    public const long MaxPhotoBytes = 10 * 1024 * 1024;
-    public const int MaxCommentLength = 500;
-    public const int MaxPetNameLength = 50;
-    public const int MaxEmailLength = 254;
-    public const int MaxPhoneLength = 30;
-
-    private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
-    private static readonly Regex PhoneCharacters = new(@"^[0-9 +\-()]+$", RegexOptions.Compiled);
-
-    private static readonly HashSet<string> AllowedPhotoTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg", "image/png", "image/webp", "image/heic",
-    };
-
-    /// <summary>
-    /// The extension for the image format the file really contains, or null when it isn't an allowed
-    /// image. The file name and declared content type come from the client and can't be trusted.
-    /// </summary>
-    public static string? DetectExtension(Stream stream)
-    {
-        Span<byte> head = stackalloc byte[12];
-        var read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-        if (read < head.Length) return null;
-
-        if (head.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return ".jpg";
-        if (head.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return ".png";
-        if (head.StartsWith("RIFF"u8) && head[8..].SequenceEqual("WEBP"u8)) return ".webp";
-        if (head[4..8].SequenceEqual("ftyp"u8))
-        {
-            var brand = Encoding.ASCII.GetString(head[8..]);
-            if (brand is "heic" or "heix" or "heim" or "heis" or "hevc" or "hevx" or "mif1" or "msf1") return ".heic";
-        }
-        return null;
-    }
-
-    public static Dictionary<string, string[]> Validate(
-        CreateFoundPetRequest request, out PetSpecies species, out ReportKind kind, out string extension)
-    {
-        var errors = new Dictionary<string, string[]>();
-        extension = "";
-
-        kind = ReportKind.Found;
-        if (!string.IsNullOrWhiteSpace(request.Kind) &&
-            (!Enum.TryParse(request.Kind, ignoreCase: true, out kind) || !Enum.IsDefined(kind)))
-        {
-            errors["kind"] = [$"Kind must be one of: {string.Join(", ", Enum.GetNames<ReportKind>())}"];
-        }
-
-        if (request.PetName is { } petName && petName.Trim().Length > MaxPetNameLength)
-        {
-            errors["petName"] = [$"Pet name must be {MaxPetNameLength} characters or fewer."];
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.ContactEmail))
-        {
-            var email = request.ContactEmail.Trim();
-            if (email.Length > MaxEmailLength || !EmailPattern.IsMatch(email))
-            {
-                errors["contactEmail"] = ["Contact email doesn't look like an email address."];
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.ContactPhone))
-        {
-            var phone = request.ContactPhone.Trim();
-            var digits = phone.Count(char.IsAsciiDigit);
-            if (!PhoneCharacters.IsMatch(phone) || digits < 7 || digits > 20 || phone.Length > MaxPhoneLength)
-            {
-                errors["contactPhone"] = [$"Contact phone must have 7 to 20 digits, only digits, spaces, +, -, ( and ), and at most {MaxPhoneLength} characters."];
-            }
-        }
-
-        if (!Enum.TryParse(request.Species, ignoreCase: true, out species) || !Enum.IsDefined(species))
-        {
-            errors["species"] = [$"Species must be one of: {string.Join(", ", Enum.GetNames<PetSpecies>())}"];
-        }
-
-        if (request.Latitude is < -90 or > 90 || double.IsNaN(request.Latitude))
-        {
-            errors["latitude"] = ["Latitude must be between -90 and 90."];
-        }
-
-        if (request.Longitude is < -180 or > 180 || double.IsNaN(request.Longitude))
-        {
-            errors["longitude"] = ["Longitude must be between -180 and 180."];
-        }
-
-        if (request.Comment is { Length: > MaxCommentLength })
-        {
-            errors["comment"] = [$"Comment must be {MaxCommentLength} characters or fewer."];
-        }
-
-        if (request.Photo.Length == 0)
-        {
-            errors["photo"] = ["Photo is empty."];
-        }
-        else if (request.Photo.Length > MaxPhotoBytes)
-        {
-            errors["photo"] = ["Photo must be 10 MB or smaller."];
-        }
-        else
-        {
-            using var content = request.Photo.OpenReadStream();
-            var detected = AllowedPhotoTypes.Contains(request.Photo.ContentType ?? "") ? DetectExtension(content) : null;
-            if (detected is null) errors["photo"] = ["Photo must be a JPEG, PNG, WebP or HEIC image."];
-            else extension = detected;
-        }
-
-        return errors;
-    }
-}

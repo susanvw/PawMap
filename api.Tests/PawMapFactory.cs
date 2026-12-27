@@ -18,9 +18,12 @@ public sealed class PawMapFactory : WebApplicationFactory<Program>
 
     public FakePhotoStorage Photos { get; } = new();
 
-    public PawMapFactory(Dictionary<string, string?>? settings = null)
+    private readonly Action<IServiceCollection>? _configure;
+
+    public PawMapFactory(Dictionary<string, string?>? settings = null, Action<IServiceCollection>? configure = null)
     {
         _settings = settings ?? [];
+        _configure = configure;
     }
 
     private string ConnectionString =>
@@ -41,6 +44,7 @@ public sealed class PawMapFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IPhotoStorage>(Photos);
+            _configure?.Invoke(services);
         });
     }
 

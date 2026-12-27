@@ -4,6 +4,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<FoundPet> FoundPets => Set<FoundPet>();
     public DbSet<ReportFlag> ReportFlags => Set<ReportFlag>();
+    public DbSet<BlockedPoster> BlockedPosters => Set<BlockedPoster>();
+    public DbSet<HiddenPoster> HiddenPosters => Set<HiddenPoster>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,5 +38,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         flag.Property(f => f.NetworkHash).HasMaxLength(64);
         flag.HasIndex(f => new { f.FoundPetId, f.DeviceHash }).IsUnique();
         flag.HasOne(f => f.FoundPet).WithMany(p => p.Flags).OnDelete(DeleteBehavior.Cascade);
+
+        var blocked = modelBuilder.Entity<BlockedPoster>();
+        blocked.Property(b => b.DeviceHash).HasMaxLength(64);
+        blocked.HasIndex(b => b.DeviceHash).IsUnique();
+
+        var hidden = modelBuilder.Entity<HiddenPoster>();
+        hidden.HasKey(h => new { h.ViewerHash, h.PosterHash });
+        hidden.Property(h => h.ViewerHash).HasMaxLength(64);
+        hidden.Property(h => h.PosterHash).HasMaxLength(64);
     }
 }

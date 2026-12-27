@@ -77,8 +77,11 @@ public record FoundPetResponse(
     DateTimeOffset CreatedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactPhone,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactEmail,
+    bool HasContact,
     // Only set in GET /my-reports, for the poster's own hidden reports (spec 0015).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Hidden = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Hidden = null,
+    // Only set in GET /my-reports: whether the report is still on the public map (spec 0016).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Listed = null)
 {
     public static FoundPetResponse From(FoundPet p, ListOptions listing)
     {
@@ -88,6 +91,11 @@ public record FoundPetResponse(
         return new(p.Id, p.Kind, p.Species, p.PetName, p.PhotoUrl, p.Comment, p.Latitude, p.Longitude,
             p.Status, p.CreatedAt,
             shareContact ? p.ContactPhone : null,
-            shareContact ? p.ContactEmail : null);
+            shareContact ? p.ContactEmail : null,
+            shareContact && (p.ContactPhone ?? p.ContactEmail) is not null);
     }
+
+    /// <summary>For lists: says that there are contact details, but not what they are (spec 0016).</summary>
+    public static FoundPetResponse WithoutContact(FoundPet p, ListOptions listing) =>
+        From(p, listing) with { ContactPhone = null, ContactEmail = null };
 }

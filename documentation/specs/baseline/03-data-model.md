@@ -4,6 +4,8 @@
 - **Evidence:** `api/AppDbContext.cs`, `api/FoundPet.cs`, `api/ReportFlag.cs`, `api/Migrations/*`, `api/Database.cs`, `api/PhotoStorage.cs`.
 
 > **Updated 2026-12-25:** requirement rows were checked against the code after [spec 0015](../0015-audit-remediation.md). Line numbers in rows that didn't change may be out of date. Open work is in the [backlog](../../backlog.md); finding history is in the [register](../../audit-2026-12-16.md).
+>
+> **Updated 2026-12-26** for [0016](../0016-backlog-remediation.md), [0017](../0017-block-posters-and-terms.md) and [0018](../0018-report-list.md). Tests named `screens.test.tsx` are now in `ReportScreen.test.tsx` and `MapScreen.test.tsx`.
 
 ## 1. Provider and conventions
 
@@ -14,7 +16,7 @@
 | Context lifetime | Scoped (`AddDbContext`), one per request |
 | Migrations | EF Core code-first, applied automatically at startup with `Database.Migrate()` (`Program.cs:30-33`) |
 | Time | `DateTimeOffset` mapped to `timestamp with time zone`; written as `DateTimeOffset.UtcNow` |
-| Enums | Stored as text (`HasConversion<string>()`) without database check constraints |
+| Enums | Stored as text (`HasConversion<string>()`) with database check constraints (0015) |
 | Concurrency tokens | None |
 | Soft delete | No. `Hidden` is moderation, not deletion |
 | Multi-tenancy | None. Ownership is per report (`OwnerDeviceHash`) |
@@ -57,13 +59,19 @@ Indexes: `IX_FoundPets_Kind`, `IX_FoundPets_OwnerDeviceHash`, `IX_FoundPets_Lati
 
 Index: unique `(FoundPetId, DeviceId)`.
 
+### DATA-005 `BlockedPosters`, DATA-006 `HiddenPosters` (0017)
+
+`BlockedPosters`: `Id`, `DeviceHash` varchar(64) unique, `CreatedAt`. Kept until the operator removes the block.
+
+`HiddenPosters`: `ViewerHash` and `PosterHash` varchar(64), together the primary key, and `CreatedAt`. Kept until the viewer shows hidden posters again.
+
 ### DATA-003 Photos (Cloudinary, outside the database)
 
-Folder `pawmap/found-pets`, public id `pawmap/found-pets/<guid>`, delivered over HTTPS from a public URL. Deleted with `Destroy` and CDN invalidation. Locally: `api/wwwroot/photos/<guid>.<ext>`, served by `UseStaticFiles`.
+Folder `pawmap/found-pets`, public id `pawmap/found-pets/<guid>`, stored as JPEG (0016) and delivered over HTTPS from a public URL. Deleted with `Destroy` and CDN invalidation. Locally: `api/wwwroot/photos/<guid>.<ext>`, served by `UseStaticFiles`.
 
 ### DATA-004 Device id (on the phone)
 
-`expo-secure-store` key `pawmap.deviceId`, 32 hex characters. Never stored server-side except as a hash in `OwnerDeviceHash` and `ReportFlags.DeviceId`.
+`expo-secure-store` key `pawmap.deviceId`, 32 hex characters. Never stored server-side except as a hash in `OwnerDeviceHash`, `ReportFlags.DeviceId`, `BlockedPosters` and `HiddenPosters`.
 
 ## 3. Lifecycle
 
@@ -105,7 +113,7 @@ stateDiagram-v2
 | Query | Filter / order | Index support |
 | --- | --- | --- |
 | Public list | `Hidden = false`, `Status <> 'Reunited'`, `CreatedAt ≥ …` (per kind), optional `Kind`, `Species`, lat/lng range; `ORDER BY CreatedAt DESC LIMIT 201` | `CreatedAt` (backward scan with filters) or `(Latitude, Longitude)` (range on latitude only). Fine at current volume; PostGIS or a partial index on open, visible rows is the next step if needed |
-| Own reports | `OwnerDeviceHash = …`, `ORDER BY CreatedAt DESC LIMIT 100` | `OwnerDeviceHash` |
+| Own reports | `OwnerDeviceHash = …`, optional `Id < …`, `ORDER BY Id DESC LIMIT 101` | `OwnerDeviceHash` |
 | Flag count | `FoundPetId = … AND CreatedAt > …` | Unique index prefix `FoundPetId` |
 | Admin list | Optional `EXISTS` flags, `ORDER BY CreatedAt DESC LIMIT 500`, `Include(Flags)` | `CreatedAt` |
 
@@ -119,6 +127,7 @@ Read-only queries use `AsNoTracking` and pass a `CancellationToken` (ARCH-002 fi
 | `20261208104440_AddModerationAndListIndexes` | `Hidden`, `PhotoPublicId`, `ReviewedAt`; `ReportFlags`; indexes | Additive |
 | `20261214061245_AddLostReportsOwnersAndContact` | `Kind` (default `Found`), `PetName`, `OwnerDeviceHash`, `ContactPhone`, `ContactEmail`; `UPDATE Status 'Found' → 'Open'`; indexes | The status update changes the meaning of existing rows; an API build older than 0013 would show `Open` where it expected `Found` (acceptable: pre-release) |
 | `20261224140553_AuditRemediation` | `NetworkHash`, `SubmissionKey`, check constraints | Hashes the raw device ids already stored in flags; can't be reversed |
+| `20261226202640_BlockAndHidePosters` | `BlockedPosters` and `HiddenPosters` tables | Additive |
 
 ## 7. Sensitive data classification
 

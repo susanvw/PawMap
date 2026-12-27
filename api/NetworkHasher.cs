@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -18,11 +17,6 @@ public class NetworkHasher(IConfiguration configuration)
     public string? Hash(IPAddress? address)
     {
         if (address is null) return null;
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-
-        var bytes = address.GetAddressBytes();
-        // One home or phone usually has a whole IPv6 /64, so the rest of the address says nothing.
-        if (address.AddressFamily == AddressFamily.InterNetworkV6) bytes = bytes[..8];
-        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, bytes));
+        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, ClientNetwork.Bytes(address)));
     }
 }

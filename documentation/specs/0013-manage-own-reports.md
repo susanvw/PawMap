@@ -1,7 +1,7 @@
 # 0013: Manage your own reports (reunited, delete)
 
 - **Status:** Implemented
-- **Later changes:** since [0015](0015-audit-remediation.md), posters also see and can delete their hidden reports, which replaces that part of criterion 4.
+- **Later changes:** since [0015](0015-audit-remediation.md), posters also see and can delete their hidden reports, which replaces that part of criterion 4. [0016](0016-backlog-remediation.md) adds paging and `listed` to `/my-reports`.
 - **Author / date:** Claude, 2026-12-11
 - **Approved by / date:** Susan, 2026-12-14 ("can you continue" after the batch approval request), with the defaults in this spec
 - **Milestone:** 2 (reunite)

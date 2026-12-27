@@ -1,0 +1,31 @@
+# Spec 0016: monthly update proposals. Expo sets the versions of its own packages, so those are
+# updated with `npx expo install --fix`, not here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: nuget
+    directories: [/api, /api.Tests]
+    schedule:
+      interval: monthly
+    groups:
+      dotnet:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: 'expo*'
+      - dependency-name: 'jest*'
+      - dependency-name: '@types/jest'
+      - dependency-name: 'react*'
+      - dependency-name: '@types/react'
+      - dependency-name: 'typescript'
+      - dependency-name: 'eslint*'
