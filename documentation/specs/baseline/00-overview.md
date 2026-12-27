@@ -132,7 +132,7 @@ flowchart LR
 | C3 | API tests | `api.Tests/` | xUnit 2.x, `Microsoft.AspNetCore.Mvc.Testing 10.0.*`, real Postgres per test | Integration tests | CI only |
 | C4 | Database | `api/Migrations/` | PostgreSQL (Neon in production, `postgres:17` locally and in CI) | Reports and flags | Neon |
 | C5 | Photo storage | `api/PhotoStorage.cs` | Cloudinary (production), local `wwwroot/photos` (development) | Report photos | Cloudinary |
-| C6 | Website pages | `documentation/website/pawmap/` | Static HTML | Privacy policy, support, data deletion (store requirements) | svwdesign.com (uploaded by hand) |
+| C6 | Website pages | `public/pawmap/` in the `website` repository | Static HTML | Privacy policy, support, data deletion (store requirements) | svwdesign.com (uploaded by hand) |
 | C7 | CI/CD | `.github/workflows/`, `render.yaml`, `app/eas.json` | GitHub Actions, Render Blueprint, EAS Build/Submit | Build, test, release | GitHub, Render, Expo |
 | C8 | Local dev infra | `docker-compose.yml` | `postgres:17` on port 5433 | Local database | Developer machine |
 

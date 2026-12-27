@@ -18,7 +18,7 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ## Acceptance criteria
 
-1. A privacy policy page, a support page and a data deletion page are published on Susan's website at `https://svwdesign.com/pawmap/privacy/`, `/support/` and `/account-deletion/` (changed 2026-12-14 at Susan's request, following the pattern of her other apps; the HTML is kept in `documentation/website/pawmap/`). The privacy policy says what is collected (photo, pet details, the location you choose, an anonymous device id, optional contact details from spec 0014), that reports are public, how long they stay up, how to ask for removal, and the contact email.
+1. A privacy policy page, a support page and a data deletion page are published on Susan's website at `https://svwdesign.com/pawmap/privacy/`, `/support/` and `/account-deletion/` (changed 2026-12-14 at Susan's request, following the pattern of her other apps; the HTML is kept in `public/pawmap/` in the `website` repository). The privacy policy says what is collected (photo, pet details, the location you choose, an anonymous device id, optional contact details from spec 0014), that reports are public, how long they stay up, how to ask for removal, and the contact email.
 2. The app links to the privacy policy and the support page from both screens (small "Privacy" and "Help" links), opening them in the browser.
 3. `app.json` has an iOS photo library usage string (for spec 0012), `ITSAppUsesNonExemptEncryption: false`, and `buildNumber`/`versionCode` handled by EAS remote versioning (`autoIncrement`).
 4. `eas.json` has a `production` submit profile: Android to the **internal** testing track as a draft release, iOS to TestFlight using the App Store Connect app id.
@@ -32,7 +32,7 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 ### Website
 
-- `documentation/website/pawmap/privacy.html` and `support.html`, uploaded by Susan to svwdesign.com. The support page covers how to use the app, how to remove a report, and contact details.
+- `privacy/` and `support/` (since 2026-12-27 only in `public/pawmap/` in the `website` repository), uploaded by Susan to svwdesign.com. The support page covers how to use the app, how to remove a report, and contact details.
 
 ### App
 
@@ -59,7 +59,7 @@ Susan wants PawMap on Google Play (internal testing first) and on TestFlight, bu
 
 Implemented 2026-12-14.
 
-- The privacy, support and data deletion pages are static HTML in `documentation/website/pawmap/<page>/index.html`, for svwdesign.com/pawmap/privacy/, /support/ and /account-deletion/. PawMap has no accounts, so the deletion page explains deleting reports in My reports or by email (for the Play data-safety deletion URL). They contain a `[contact email]` placeholder for Susan to fill in when uploading. (A first version served the policy from the API at `/privacy`; Susan asked for her website instead.)
+- The privacy, support and data deletion pages are static HTML in `public/pawmap/<page>/index.html` in the `website` repository, for svwdesign.com/pawmap/privacy/, /support/ and /account-deletion/. PawMap has no accounts, so the deletion page explains deleting reports in My reports or by email (for the Play data-safety deletion URL). They contain a `[contact email]` placeholder for Susan to fill in when uploading. (A first version served the policy from the API at `/privacy`; Susan asked for her website instead.)
 - App: "Help" and "Privacy" links at the bottom of the report screen and in the map's details sheet.
 - `app.json`: photo library usage string, `ITSAppUsesNonExemptEncryption: false`. Versions were already remote with `autoIncrement`.
 - `eas.json`: `submit.production.android` goes to the `internal` track as a `draft`; `submit.production.ios.ascAppId` is the App Store Connect app id (added 2026-12-23).

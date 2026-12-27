@@ -76,7 +76,7 @@ One-off setup:
 3. **Google Play:** create the app in Play Console with package `com.svwdesign.pawmap` and upload the first `.aab` by hand (Google doesn't accept the first one through its API). Give the service account release access to the app, and make sure its JSON key is in expo.dev > project > Credentials > Android > Google Service Account Key.
 4. **Apple:** done. Signing credentials are in EAS and the App Store Connect app id is in `app/eas.json`.
 
-Build numbers increase automatically. Store listing text and privacy answers are in [`documentation/store-listing.md`](documentation/store-listing.md). The privacy policy and support pages the stores link to live on svwdesign.com; their HTML is in [`documentation/website/pawmap/`](documentation/website/pawmap/) (privacy, support, terms and account-deletion pages).
+Build numbers increase automatically. Store listing text and privacy answers are in [`documentation/store-listing.md`](documentation/store-listing.md). The privacy policy and support pages the stores link to live on svwdesign.com; their HTML is in `public/pawmap/` in the `website` repository (privacy, support, terms and account-deletion pages).
 
 ## API
 

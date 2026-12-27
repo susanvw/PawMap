@@ -25,7 +25,7 @@ Someone who keeps posting abuse can only be handled one report at a time, and a 
 4. The operator can block the poster of a report. That device then gets `403` when it posts, before its photo is stored. Existing reports stay until they are hidden or deleted.
 5. The operator can see which reports come from the same poster, list blocks and remove a block. Deleting a report doesn't remove the block.
 6. The app tells a blocked poster that they can't post, and how to contact PawMap.
-7. The form says that submitting means agreeing to the terms, with a link. The terms page is in `documentation/website/pawmap/terms/`.
+7. The form says that submitting means agreeing to the terms, with a link. The terms page is in `public/pawmap/terms/` in the `website` repository.
 8. The privacy policy describes both kinds of block.
 
 ## Design

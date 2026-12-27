@@ -15,7 +15,7 @@ The single list of outstanding work, from the technical debt and quality audit o
 | Mobile app (`app/`) | Expo SDK 57, React Native 0.86, TypeScript | API, Cloudinary (photos), Apple and Google Maps, website pages |
 | API (`api/`) | .NET 10 Minimal API, EF Core 10, Npgsql | Neon Postgres, Cloudinary, Render |
 | API tests (`api.Tests/`) | xUnit against real Postgres | API |
-| Website pages (`documentation/website/pawmap/`) | Static HTML, uploaded by hand | svwdesign.com. Linked from the app and both stores |
+| Website pages (`public/pawmap/` in the `website` repository) | Static HTML, uploaded by hand | svwdesign.com. Linked from the app and both stores |
 | Delivery (`.github/`, `app/.eas/`, `render.yaml`, `app/eas.json`) | GitHub Actions, EAS, Render Blueprint | GitHub, Expo, Render, the stores |
 
 There is no shared library and no admin interface. The operator uses `curl`.
