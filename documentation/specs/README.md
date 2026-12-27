@@ -33,13 +33,13 @@ All of this happens on `main`, like the rest of the work: commit the spec, then 
 | 0008 | [Production map tiles](0008-production-map-tiles.md) | Superseded by 0010 |
 | 0009 | [Load reports for the visible map area](0009-reports-in-map-area.md) | Implemented |
 | 0010 | [Native maps](0010-native-maps.md) | Implemented (Google Maps key needed for Android) |
-| 0011 | [Store release and CI](0011-store-release.md) | Implemented (pages not published, Android not on Play) |
+| 0011 | [Store release and CI](0011-store-release.md) | Implemented (Android not on Play) |
 | 0012 | [Lost-pet reports](0012-lost-pet-reports.md) | Implemented |
 | 0013 | [Manage your own reports](0013-manage-own-reports.md) | Implemented |
 | 0014 | [Contact the person who posted](0014-contact-poster.md) | Implemented |
 | 0015 | [Audit remediation](0015-audit-remediation.md) | Implemented (check live after deploy) |
 | 0016 | [Backlog remediation](0016-backlog-remediation.md) | Implemented (not deployed) |
-| 0017 | [Block posters, and terms of use](0017-block-posters-and-terms.md) | Implemented (not deployed, terms not published) |
+| 0017 | [Block posters, and terms of use](0017-block-posters-and-terms.md) | Implemented (API not live yet; terms page live) |
 | 0018 | [Report list](0018-report-list.md) | Implemented (check on a phone) |
 
 The [backlog](../backlog.md) lists all outstanding work in order, including features that still need specs. The [findings register](../audit-2026-12-16.md) has the history and the open questions.

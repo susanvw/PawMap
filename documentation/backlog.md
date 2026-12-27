@@ -27,7 +27,7 @@ Everything that could be done in the repository is done, in specs [0016](specs/0
 What is left needs Susan's accounts, a phone or a decision:
 
 1. OPS-006: deploy the API from the Render Blueprint.
-2. OPS-005: read the new terms page, then publish all four website pages.
+2. ~~OPS-005~~: done, all four website pages are live (checked 2026-12-27).
 3. OPS-009: check the live service. New since spec 0016: check that a HEIC upload comes back as JPEG, that resized photos load, and that a hidden report sends the webhook message.
 4. OPS-010: set the Google Maps key.
 5. OPS-011: add the `EXPO_TOKEN` secret on GitHub, upload the first bundle to Play by hand, then run the **Release** workflow.
@@ -45,13 +45,13 @@ New, from the store rules read for SEC-012: Apple also asks for a way to filter 
 | **Phase 1** | | **Get it safe and live** | | | |
 | 1 | OPS-008 | Commit and push the finished audit fixes | Security/reliability | **Done** 2026-12-25 | — |
 | 2 | OPS-006 | Deploy the API | Security/reliability | P0 | — |
-| 3 | OPS-005 | Publish the three website pages | Security/reliability | P0 | — |
+| 3 | OPS-005 | Publish the website pages | Security/reliability | **Done** 2026-12-27; check the links on a phone | — |
 | 4 | OPS-009 | Check the live service | Security/reliability | P0 | OPS-006 |
 | 5 | OPS-010 | Add the Google Maps key for Android | Bug | P0 | — |
 | 6 | OPS-011 | First Play upload, then automatic publishing | Security/reliability | P0 | OPS-006, OPS-010 |
 | **Phase 2** | | **Before a public release** | | | |
 | 7 | OPS-012 | Tell the operator when a report is hidden | Security/reliability | **Done** 2026-12-26 | — |
-| 8 | SEC-012 | Decide how to block abusive posters, and add terms | Security/reliability | **Done** 2026-12-26; terms not published | — |
+| 8 | SEC-012 | Decide how to block abusive posters, and add terms | Security/reliability | **Done** 2026-12-26; terms live 2026-12-27, API not live yet | — |
 | 9 | BUG-007 | Found pins can be about 100 m out, and GPS can wait forever | Bug | **Done** 2026-12-26 | — |
 | 10 | SEC-013 | The app asks for a microphone permission it never uses | Security/reliability | **Done** 2026-12-26 | — |
 | 11 | BUG-008 | Camera, photo and link failures are not handled | Bug | **Done** 2026-12-26 | — |
@@ -98,7 +98,8 @@ New, from the store rules read for SEC-012: Apple also asks for a way to filter 
 - **Blockers:** Susan's Render, Neon and Cloudinary accounts.
 - **Done when:** the Blueprint is deployed, `/health` answers `200`, and a test report can be posted, listed and deleted.
 
-### OPS-005 Publish the three website pages
+### OPS-005 Publish the website pages
+- **Status: done 2026-12-27.** The privacy, support, account deletion and terms pages answer `200` over HTTPS, match `public/pawmap/` in the `website` repository, and link only to each other and the contact email. Still to check: opening them from the app (TEST-002). They describe the new API, so they are fully accurate only after OPS-006.
 - **Area:** `public/pawmap/{privacy,support,account-deletion,terms}/` in the `website` repository.
 - **Evidence (confirmed 2026-12-25):** `/pawmap/privacy/`, `/pawmap/support/` and `/pawmap/account-deletion/` on svwdesign.com all answer `404`. The app links to them (`app/config.ts:20-21`), and so do the store answers (`store-listing.md`).
 - **Impact:** Help and Privacy are dead links, people can't read how their data is used, and store review needs these pages.

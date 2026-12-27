@@ -172,7 +172,7 @@ Every request has a timeout; after 5 s screens say "Connecting to PawMap… this
 | ID | Requirement | Class | Pri | Source / evidence | Tests |
 | --- | --- | --- | --- | --- | --- |
 | MOB-FR-080 | The Report screen footer and the details sheet shall link to **Help** (`https://svwdesign.com/pawmap/support/`) **Privacy** (`https://svwdesign.com/pawmap/privacy/`) and **Terms** (`https://svwdesign.com/pawmap/terms/`), opened in the browser. | D·V | Must | 0011 AC2; `config.ts:20-21`, `ReportScreen.tsx:443-455`, `MapScreen.tsx:357-364` | none |
-| MOB-FR-081 | The linked pages shall be published, with a real contact email, before any public release. | D (not met) | Must | 0011 AC1. The contact email is filled in, but the pages answered `404` on 2026-12-25 (OPS-005 open) | none |
+| MOB-FR-081 | The linked pages shall be published, with a real contact email, before any public release. | D·V | Must | 0011 AC1. All four pages answered `200` with the contact email on 2026-12-27 (OPS-005) | none |
 
 ## 5. UX and accessibility requirements
 

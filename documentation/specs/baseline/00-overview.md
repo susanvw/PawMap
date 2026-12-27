@@ -151,7 +151,7 @@ The API runs one background job, the daily deletion of old reports (`RetentionSe
 | F7 Slow or sleeping server | 0005 | MOB-FR-070–076 | API-FR-070 | — | Implemented |
 | F8 Abuse limits | 0006 | MOB-FR-074 | API-FR-080–086 | — | Implemented; client IP unverified |
 | F9 App shell and accessibility | 0003 | MOB-UX-*, MOB-A11Y-* | — | — | Implemented |
-| F10 Store release, legal pages, CI | 0011 | MOB-FR-080–081 | — | — | Implemented; pages not published (OPS-005) |
+| F10 Store release, legal pages, CI | 0011 | MOB-FR-080–081 | — | — | Implemented; pages live (checked 2026-12-27) |
 | F11 Platform and deployment | 0004, 0010 | — | — | — | Implemented; **not deployed** (OPS-006) |
 
 ## Glossary

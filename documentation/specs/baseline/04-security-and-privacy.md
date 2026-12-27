@@ -69,7 +69,7 @@ The privacy policy, data-deletion page and store data-safety answers are public 
 | PRIV-005 | "PawMap uses your location only while you use the app… does not track you in the background" | ✔ foreground permission only, no background modes | D·V | — |
 | PRIV-006 | "We don't use advertising, analytics or tracking SDKs" | ✔ none in `package.json` | D·V | — |
 | PRIV-007 | "Short-lived server logs with IP addresses, used only to limit abuse" | Rate-limit warnings log IP; default ASP.NET logging also runs. Retention is Render's | D·V (retention not controlled) | — |
-| PRIV-008 | Contact email for requests | susan@svwdesign.com is filled in, but the pages are not published | D (not met) | OPS-005 |
+| PRIV-008 | Contact email for requests | susan@svwdesign.com, on the live pages (checked 2026-12-27) | D·V | OPS-005 |
 | PRIV-009 | Users can ask what data is held (POPIA) | Operator can query by report via admin list; no tooling | V | — |
 | PRIV-010 | Found-report location is the finder's "current position" | ✔ at most a minute old. The user checks it when it is less accurate than 50 m | D·V | BUG-001 fixed |
 
