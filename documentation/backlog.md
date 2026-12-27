@@ -99,7 +99,7 @@ New, from the store rules read for SEC-012: Apple also asks for a way to filter 
 - **Done when:** the Blueprint is deployed, `/health` answers `200`, and a test report can be posted, listed and deleted.
 
 ### OPS-005 Publish the three website pages
-- **Area:** `documentation/website/pawmap/{privacy,support,account-deletion}/`.
+- **Area:** `public/pawmap/{privacy,support,account-deletion,terms}/` in the `website` repository.
 - **Evidence (confirmed 2026-12-25):** `/pawmap/privacy/`, `/pawmap/support/` and `/pawmap/account-deletion/` on svwdesign.com all answer `404`. The app links to them (`app/config.ts:20-21`), and so do the store answers (`store-listing.md`).
 - **Impact:** Help and Privacy are dead links, people can't read how their data is used, and store review needs these pages.
 - **Blockers:** access to the svwdesign.com hosting. The pages describe spec 0015 behaviour, which is true only once OPS-006 is done from the new code.
